@@ -1,38 +1,53 @@
 # FTP Webpage - File Browser
 Eine minimalistische Webanwendung zur Anzeige und zum Herunterladen von Dateien aus einem lokalen Verzeichnis.
 
-![Dateiliste](docs/screenshots/01-dateiliste.png)
+![Startansicht](docs/screenshots/01-startseite.png)
 
 ## Features
 
-- 📁 Automatische Auflistung von Dateien im `html/`-Verzeichnis und `html/files/`-Unterordner
-- 🎨 Modernes, responsives UI
-- ⬇️ Direkte Download-Funktionalität
-- 🔒 Sicherheit gegen Directory-Traversal-Attacken
-- 🚀 Express.js basiert, minimale Abhängigkeiten
+- 🌐 **Anonymes Herunterladen** (abschaltbar), **Hochladen nur mit Konto**
+- 👥 Benutzerverwaltung im Browser (Rollen Administrator und Benutzer, sperren, Passwort setzen)
+- 📁 Ordner-Navigation mit Pfadleiste, Filter, Sortierung nach Name, Größe und Datum
+- ⬆️ Mehrfach-Upload mit Fortschritt und Drag-and-Drop, nie ein stilles Überschreiben (Doppelte werden „Name (1)“)
+- 🔗 Download-Link pro Datei zum Teilen
+- 🎨 Responsives Design, Hell, Dunkel oder Automatisch
+- 🔒 Passwörter mit scrypt, signierte Sitzungs-Cookies, Login-Bremse, CSRF-Schutz, Schutz gegen Pfad-Ausbrüche und Symlinks
 
 ## Screenshots
 
 | Ansicht | Beschreibung |
 |---|---|
-| ![Dateiliste](docs/screenshots/01-dateiliste.png) | Dateiliste mit Hochladen, Ordner anlegen, Download und Löschen. |
-| ![Dunkles Design](docs/screenshots/02-dunkles-design.png) | Dunkles Design (Umschalter oben rechts: Auto, Hell, Dunkel). |
+| ![Startansicht](docs/screenshots/01-startseite.png) | Startansicht als Administrator: Ordner und Dateien mit Größe und Datum, Hochladen, Neuer Ordner, Laden, Link und Löschen. |
+| ![Ordner im dunklen Design](docs/screenshots/02-ordner-dunkel.png) | Unterordner mit Pfadleiste, nach Größe absteigend sortiert, im dunklen Design. |
+| ![Ohne Anmeldung](docs/screenshots/03-ohne-anmeldung.png) | Ohne Anmeldung: Ansehen und Herunterladen, kein Hochladen und Löschen. |
+| ![Hochladen](docs/screenshots/04-hochladen.png) | Mehrfach-Upload per Drag-and-Drop mit Fortschritt; eine doppelte Datei wird zu „Bauplan_v3 (1).pdf“, ein Benutzer darf nur eigene Uploads löschen. |
+| ![Verwaltung](docs/screenshots/05-verwaltung.png) | Verwaltung: anonymes Herunterladen an/aus, Benutzer anlegen, Rolle ändern, sperren, Passwort setzen, löschen. |
+| ![Telefonansicht](docs/screenshots/06-telefon.png) | Schmale Ansicht auf dem Telefon. |
+
+Alle Bilder zeigen eine Demo-Instanz mit erfundenen Dateien und Benutzernamen.
 
 ## Voraussetzungen
 
-Docker mit Docker Compose oder Node.js (siehe „Verwendung“). Die Anwendung hat **keine Anmeldung**: Betreibe sie nur in einem vertrauenswürdigen Netz oder hinter einem Reverse Proxy mit Zugriffsschutz.
+Docker mit Docker Compose oder Node.js 20+ (siehe „Verwendung“). Für den Betrieb im Internet einen HTTPS-Reverse-Proxy davorsetzen und `COOKIE_SECURE=true` sowie `TRUST_PROXY=true` setzen.
+
+## Zugang und Benutzer
+
+- **Ohne Anmeldung:** Dateien ansehen und herunterladen. Das lässt sich im Dialog „Verwaltung“ abschalten (oder per `ANONYMOUS_DOWNLOAD=false`).
+- **Benutzer:** zusätzlich hochladen, Ordner anlegen und **eigene** Uploads (und eigene leere Ordner) löschen.
+- **Administrator:** zusätzlich alles löschen, Benutzer anlegen, sperren, löschen, Passwörter setzen und den anonymen Download umschalten. Der letzte aktive Administrator ist vor Löschen und Sperren geschützt.
+- **Erster Start:** Es wird ein Administrator angelegt (`ADMIN_USER`, Standard `admin`). Ohne `ADMIN_PASSWORD` entsteht ein Zufallspasswort in `data/initial-admin-password.txt` (Rechte 600). Nach der ersten Anmeldung Passwort ändern und die Datei löschen.
+- Benutzer und Einstellungen liegen in `data/` (nicht im Repository, nicht im Docker-Image). Dieser Ordner gehört in jedes Backup.
+- Passwörter: mindestens 10 Zeichen, gespeichert als scrypt-Hash. Nach 8 Fehlversuchen je IP und Benutzername gilt 15 Minuten Sperre. Passwortwechsel oder Sperren beendet bestehende Sitzungen.
 
 ## Bedienung
 
-1. Seite öffnen (Standard: Port 3003).
-2. **Upload File** wählt eine Datei aus und legt sie im Ordner `html/files/` ab.
-3. **Create Folder** legt einen Unterordner an.
-4. Pfeil-Symbol lädt eine Datei herunter, Papierkorb löscht sie. **Refresh** liest den Ordner neu ein.
-5. Oben rechts wechselst du zwischen Auto, Hell und Dunkel.
+1. Seite öffnen (Standard: Port 3003). Ordner anklicken zum Öffnen, Dateiname oder „Laden“ zum Herunterladen, „Link“ kopiert die Download-Adresse.
+2. Oben rechts **Anmelden**. Danach erscheinen **Hochladen** (oder Dateien einfach auf die Seite ziehen) und **Neuer Ordner**.
+3. Oben rechts wechselst du zwischen Automatisch, Hell und Dunkel.
 
 ## Daten und Backup
 
-Alle Dateien liegen im Ordner `html/` des Projekts (per Volume `./:/app` im Compose). Sichere diesen Ordner, um alle Dateien zu sichern.
+Dateien: `html/files/`. Benutzer, Einstellungen, Besitzerliste und Sitzungsschlüssel: `data/`. Beides sichern.
 
 ## Update und Fehlersuche
 
@@ -44,65 +59,45 @@ Alle Dateien liegen im Ordner `html/` des Projekts (per Volume `./:/app` im Comp
 
 ```
 ftp_webpage/
-├── server.js              # Express-Server
-├── default-index.html     # Standard-Dateibrowser (Fallback)
-├── package.json           # Dependencies
-├── docker-compose.yml     # Docker-Konfiguration
-└── html/                  # Webroot (wird beim Start erstellt)
-    ├── index.html         # (optional) Benutzerdefinierte Startseite
-    └── files/             # Datei-Verzeichnis
-        └── (deine Dateien hier)
+├── server.js              # Express-App (Routen, Rechte, Header)
+├── lib/auth.js            # Benutzer, scrypt, Sitzungen, Login-Bremse
+├── lib/files.js           # sichere Pfade, Namen, Besitzer
+├── public/                # Oberfläche (index.html, app.js, styles.css, theme.js)
+├── test/api.test.js       # Tests (npm test)
+├── docker-compose.yml
+├── data/                  # entsteht beim Start: Benutzer, Einstellungen
+└── html/files/            # die Dateien
 ```
 
 ## Verwendung
 
-### Lokal starten (mit Node.js)
 ```bash
 npm install
-npm run dev
-```
-
-Die App läuft auf `http://localhost:3003`
-
-### Mit Docker
-```bash
+npm start          # http://localhost:3003
+npm test           # 8 Tests mit temporären Ordnern
 docker compose up -d
 ```
 
-## Dateien hinzufügen
+Eine eigene `html/index.html` ersetzt weiterhin die Standardoberfläche (sie muss mit der strengen Content-Security-Policy auskommen: keine Inline-Skripte).
 
-Platziere deine Dateien in:
-- `html/` - Dateien in der Wurzel
-- `html/files/` - Dateien im Ordner "Files"
+## API (Auszug)
 
-Beide Verzeichnisse werden automatisch erstellt und gescannt.
+| Methode und Pfad | Zugriff |
+|---|---|
+| `GET /api/files?dir=` , `GET /download/<pfad>` | anonym, solange erlaubt |
+| `POST /api/login`, `/api/logout`, `/api/password` | Anmeldung bzw. angemeldet |
+| `POST /api/upload?dir=` (Feld `files`), `/api/mkdir`, `/api/delete` | angemeldet (Löschen: eigene Dateien oder Administrator) |
+| `GET/POST /api/users`, `PATCH/DELETE /api/users/:name`, `PUT /api/settings` | Administrator |
 
-## Custom HTML
-
-Erstelle eine `html/index.html`, um eine benutzerdefinierte Startseite zu verwenden. Die Default-Seite wird als Fallback verwendet.
-
-## API
-
-### GET /api/files
-Gibt eine JSON-Liste aller verfügbaren Dateien zurück:
-```json
-[
-  {
-    "name": "document.pdf",
-    "path": "/download/document.pdf",
-    "location": "root"
-  }
-]
-```
-
-### GET /download/:path
-Lädt eine Datei herunter (mit Sicherheitsprüfung)
+Schreibende Anfragen brauchen die Kopfzeile `X-Requested-With: ftp-webpage` (CSRF-Schutz).
 
 ## Sicherheit
 
-- Directory-Traversal-Schutz (`../` wird blockiert)
-- Alle Dateizugriffe sind auf das `html/`-Verzeichnis beschränkt
-- Versteckte Dateien (`.`) werden ignoriert
+- Uploads nur mit Anmeldung, jede Schreib-API prüft Sitzung und Rolle serverseitig.
+- Downloads werden immer als Anhang mit `nosniff` ausgeliefert, damit hochgeladenes HTML/SVG nie auf dieser Adresse läuft. Der Dateiordner wird nicht als statischer Inhalt veröffentlicht.
+- Pfade: kein `..`, keine versteckten Dateien, keine Symlinks; Dateinamen werden bereinigt, vorhandene Dateien werden nie überschrieben.
+- Content-Security-Policy ohne Inline-Skripte, Cookie `HttpOnly` und `SameSite=Strict`.
+- Bekannte Grenzen: keine Speicherplatz-Quote, keine Virenprüfung, Login-Bremse nur im Arbeitsspeicher (nach Neustart zurückgesetzt).
 
 ## Download
 
@@ -110,10 +105,10 @@ Lädt eine Datei herunter (mit Sicherheitsprüfung)
 
 ## Lizenz
 
-Noch nicht festgelegt.
+MIT-Lizenz, siehe die Datei `LICENSE` im Projekt.
 
 ---
 
 ## English summary
 
-FTP Webpage is a lightweight browser file manager (Node.js/Express, no database): list, upload, download and delete files of a folder, with light/dark theme. It has no login and should only run in a trusted network. Start with `docker compose up -d` (port 3003).
+FTP Webpage is a lightweight browser file manager (Node.js/Express, no database). Anyone can browse and download files (switchable); uploading, creating folders and deleting require a login. Admins manage users in the browser. Start with `docker compose up -d` (port 3003); the first admin password is written to `data/initial-admin-password.txt` unless `ADMIN_PASSWORD` is set.

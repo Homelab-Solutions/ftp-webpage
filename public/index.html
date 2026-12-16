@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Dateien</title>
+  <link rel="stylesheet" href="/assets/styles.css">
+  <script src="/assets/theme.js"></script>
+</head>
+<body>
+  <header class="kopf">
+    <div class="kopf-inhalt">
+      <a class="marke" href="#/" aria-label="Zur Startansicht">
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M3 6a2 2 0 0 1 2-2h4.2a2 2 0 0 1 1.5.7L12 6h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+        <span>Dateien</span>
+      </a>
+      <div class="kopf-rechts">
+        <label class="auswahl-klein"><span class="nur-leser">Design</span>
+          <select id="themeSelect" aria-label="Design">
+            <option value="auto">Automatisch</option>
+            <option value="light">Hell</option>
+            <option value="dark">Dunkel</option>
+          </select>
+        </label>
+        <span id="userChip" class="chip" hidden></span>
+        <button id="adminBtn" class="knopf" hidden>Verwaltung</button>
+        <button id="pwBtn" class="knopf" hidden>Passwort</button>
+        <button id="loginBtn" class="knopf primaer">Anmelden</button>
+        <button id="logoutBtn" class="knopf" hidden>Abmelden</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="seite">
+    <div id="hinweis" class="hinweis" role="status" hidden></div>
+    <div id="meldung" class="meldung" role="alert" aria-live="assertive" hidden></div>
+
+    <section class="karte">
+      <div class="werkzeuge">
+        <nav id="krumen" class="krumen" aria-label="Ordnerpfad"></nav>
+        <div class="werkzeug-aktionen">
+          <input id="suche" type="search" placeholder="Filtern …" aria-label="In diesem Ordner filtern" autocomplete="off">
+          <button id="uploadBtn" class="knopf primaer" hidden>Hochladen</button>
+          <button id="mkdirBtn" class="knopf" hidden>Neuer Ordner</button>
+          <button id="refreshBtn" class="knopf" title="Neu laden">Aktualisieren</button>
+        </div>
+      </div>
+      <input id="fileInput" type="file" multiple hidden>
+      <div id="liste" class="liste" aria-live="polite"></div>
+    </section>
+
+    <div id="uploads" class="uploads" aria-live="polite" hidden></div>
+    <div id="dropHinweis" class="drop-hinweis" hidden>Dateien hier ablegen zum Hochladen</div>
+  </main>
+
+  <dialog id="loginDlg">
+    <form method="dialog" id="loginForm" class="dlg">
+      <h2>Anmelden</h2>
+      <p class="klein">Zum Herunterladen brauchst du keine Anmeldung. Hochladen ist nur mit Konto möglich.</p>
+      <label>Benutzername <input id="loginUser" autocomplete="username" required></label>
+      <label>Passwort <input id="loginPass" type="password" autocomplete="current-password" required></label>
+      <p id="loginErr" class="fehler" role="alert" hidden></p>
+      <div class="dlg-aktionen"><button type="button" class="knopf" data-schliessen>Abbrechen</button><button class="knopf primaer">Anmelden</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="mkdirDlg">
+    <form method="dialog" id="mkdirForm" class="dlg">
+      <h2>Neuer Ordner</h2>
+      <label>Name <input id="mkdirName" required maxlength="100" autocomplete="off"></label>
+      <p id="mkdirErr" class="fehler" role="alert" hidden></p>
+      <div class="dlg-aktionen"><button type="button" class="knopf" data-schliessen>Abbrechen</button><button class="knopf primaer">Anlegen</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="pwDlg">
+    <form method="dialog" id="pwForm" class="dlg">
+      <h2>Passwort ändern</h2>
+      <label>Bisheriges Passwort <input id="pwOld" type="password" autocomplete="current-password" required></label>
+      <label>Neues Passwort (mind. 10 Zeichen) <input id="pwNew" type="password" autocomplete="new-password" minlength="10" required></label>
+      <p id="pwErr" class="fehler" role="alert" hidden></p>
+      <div class="dlg-aktionen"><button type="button" class="knopf" data-schliessen>Abbrechen</button><button class="knopf primaer">Speichern</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="adminDlg" class="breit">
+    <div class="dlg">
+      <h2>Verwaltung</h2>
+      <label class="schalter"><input type="checkbox" id="anonToggle"> <span>Anonymes Herunterladen erlauben <small>(Hochladen ist immer nur mit Anmeldung möglich)</small></span></label>
+      <h3>Benutzer</h3>
+      <div class="tabelle-rahmen"><table class="tabelle"><thead><tr><th>Benutzer</th><th>Rolle</th><th>Status</th><th><span class="nur-leser">Aktionen</span></th></tr></thead><tbody id="userRows"></tbody></table></div>
+      <form id="userForm" class="zeile-form">
+        <input id="newUser" placeholder="Benutzername" aria-label="Neuer Benutzername" required autocomplete="off">
+        <input id="newPass" type="password" placeholder="Passwort (mind. 10)" aria-label="Passwort des neuen Benutzers" minlength="10" required autocomplete="new-password">
+        <select id="newRole" aria-label="Rolle"><option value="user">Benutzer</option><option value="admin">Administrator</option></select>
+        <button class="knopf primaer">Anlegen</button>
+      </form>
+      <p id="adminErr" class="fehler" role="alert" hidden></p>
+      <div class="dlg-aktionen"><button type="button" class="knopf" data-schliessen>Schließen</button></div>
+    </div>
+  </dialog>
+
+  <script src="/assets/app.js"></script>
+</body>
+</html>

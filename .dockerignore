@@ -5,3 +5,9 @@ npm-debug.log
 .DS_Store
 *.md
 .env
+.env.*
+!.env.example
+data
+html/files
+test
+docs

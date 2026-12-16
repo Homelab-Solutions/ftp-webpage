@@ -1,253 +1,219 @@
+'use strict';
 const express = require('express');
 const fs = require('fs');
 const path = require('path');
 const multer = require('multer');
+const { createAuth } = require('./lib/auth');
+const { createFiles } = require('./lib/files');
 
-const app = express();
-const PORT = process.env.PORT || 3003;
-const HTML_DIR = path.join(__dirname, 'html');
-const FILES_DIR = path.join(HTML_DIR, 'files');
-const CONFIG_FILE = path.join(__dirname, 'config.json');
+const MAX_UPLOAD_MB = Number(process.env.MAX_UPLOAD_MB) > 0 ? Number(process.env.MAX_UPLOAD_MB) : 500;
+const MAX_FILES = 20;
 
-// Ensure directories exist
-if (!fs.existsSync(HTML_DIR)) {
-  fs.mkdirSync(HTML_DIR, { recursive: true });
-}
-if (!fs.existsSync(FILES_DIR)) {
-  fs.mkdirSync(FILES_DIR, { recursive: true });
-}
+async function createApp(opts = {}) {
+  const baseDir = opts.baseDir || __dirname;
+  const dataDir = opts.dataDir || process.env.DATA_DIR || path.join(baseDir, 'data');
+  const htmlDir = opts.htmlDir || path.join(baseDir, 'html');
+  const filesDir = opts.filesDir || path.join(htmlDir, 'files');
+  const quiet = opts.quiet ? { log() {}, error() {} } : console;
 
-// Config management (file-based database)
-function loadConfig() {
-  try {
-    if (fs.existsSync(CONFIG_FILE)) {
-      return JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf8'));
-    }
-  } catch (err) {
-    console.error('Error loading config:', err);
-  }
-  return { version: '1.0', created: new Date().toISOString() };
-}
+  const auth = createAuth(dataDir, quiet);
+  await auth.init();
+  const store = createFiles(filesDir, dataDir);
 
-function saveConfig(config) {
-  try {
-    fs.writeFileSync(CONFIG_FILE, JSON.stringify(config, null, 2), 'utf8');
-  } catch (err) {
-    console.error('Error saving config:', err);
-  }
-}
+  // --- Einstellungen (nur: anonymer Download an/aus) ---
+  const settingsFile = path.join(dataDir, 'settings.json');
+  let settings = { anonymousDownload: process.env.ANONYMOUS_DOWNLOAD !== 'false' };
+  try { if (fs.existsSync(settingsFile)) Object.assign(settings, JSON.parse(fs.readFileSync(settingsFile, 'utf8'))); } catch { /* Standard */ }
+  const saveSettings = () => fs.writeFileSync(settingsFile, JSON.stringify(settings), { mode: 0o600 });
 
-// Middleware
-app.use(express.json({ limit: '100mb' }));
-app.use(express.urlencoded({ limit: '100mb', extended: true }));
+  const app = express();
+  app.disable('x-powered-by');
+  if (process.env.TRUST_PROXY) app.set('trust proxy', process.env.TRUST_PROXY === 'true' ? 1 : process.env.TRUST_PROXY);
 
-// Multer configuration
-const upload = multer({
-  storage: multer.diskStorage({
-    destination: (req, file, cb) => {
-      let targetDir = FILES_DIR;
-
-      if (req.body && req.body.dir) {
-        const dirParam = req.body.dir;
-        // Validate: prevent directory traversal
-        if (dirParam && !dirParam.includes('..')) {
-          targetDir = path.join(FILES_DIR, dirParam);
-        }
-      }
-
-      if (!fs.existsSync(targetDir)) {
-        fs.mkdirSync(targetDir, { recursive: true });
-      }
-      cb(null, targetDir);
-    },
-    filename: (req, file, cb) => {
-      cb(null, file.originalname);
-    }
-  }),
-  limits: { fileSize: 500 * 1024 * 1024 } // 500MB limit
-});
-
-// Serve static files from html directory
-app.use(express.static(HTML_DIR));
-
-// Helper: recursively list files with structure
-function listFilesRecursive(dir, baseDir, prefix = '') {
-  const items = [];
-  try {
-    const entries = fs.readdirSync(dir, { withFileTypes: true });
-    entries.sort((a, b) => {
-      if (a.isDirectory() !== b.isDirectory()) return b.isDirectory() ? 1 : -1;
-      return a.name.localeCompare(b.name);
+  app.use((req, res, next) => {
+    res.set({
+      'X-Content-Type-Options': 'nosniff',
+      'Referrer-Policy': 'same-origin',
+      'Content-Security-Policy': "default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'",
     });
+    next();
+  });
+  app.use(express.json({ limit: '100kb' }));
 
-    entries.forEach(entry => {
-      if (entry.name.startsWith('.')) return;
-      const fullPath = path.join(dir, entry.name);
-      const relativePath = path.relative(baseDir, fullPath);
-
-      if (entry.isDirectory()) {
-        items.push({
-          name: entry.name,
-          type: 'directory',
-          path: relativePath,
-          children: listFilesRecursive(fullPath, baseDir, prefix + '  ')
-        });
-      } else {
-        items.push({
-          name: entry.name,
-          type: 'file',
-          path: relativePath,
-          downloadPath: `/download/files/${relativePath}`
-        });
-      }
-    });
-  } catch (err) {
-    console.error('Error listing directory:', dir, err);
-  }
-  return items;
-}
-
-// API endpoint to list files
-app.get('/api/files', (req, res) => {
-  try {
-    const items = listFilesRecursive(FILES_DIR, FILES_DIR);
-    res.json({ items });
-  } catch (err) {
-    console.error('Error listing files:', err);
-    res.status(500).json({ error: 'Failed to list files' });
-  }
-});
-
-// API endpoint to upload file
-app.post('/api/upload', upload.single('file'), (req, res) => {
-  try {
-    if (!req.file) {
-      return res.status(400).json({ error: 'No file uploaded' });
+  // Schreibende Anfragen: nur vom eigenen Ursprung und mit Kopfzeile (CSRF-Schutz zusätzlich zu SameSite=Strict).
+  app.use((req, res, next) => {
+    if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
+    const origin = req.headers.origin;
+    if (origin) {
+      let host;
+      try { host = new URL(origin).host; } catch { host = ''; }
+      if (host !== req.headers.host) return res.status(403).json({ error: 'Ursprung nicht erlaubt.' });
     }
+    if (req.headers['x-requested-with'] !== 'ftp-webpage') return res.status(403).json({ error: 'Anfrage nicht erlaubt.' });
+    next();
+  });
+
+  app.use((req, res, next) => { req.user = auth.userFromRequest(req); next(); });
+
+  const fail = (res, err) => {
+    const status = err.status || 500;
+    if (status === 500) quiet.error('[fehler]', err);
+    res.status(status).json({ error: status === 500 ? 'Interner Fehler.' : err.message });
+  };
+  const needLogin = (req, res, next) => (req.user ? next() : res.status(401).json({ error: 'Bitte anmelden.' }));
+  const needAdmin = (req, res, next) => (req.user && req.user.role === 'admin' ? next() : res.status(req.user ? 403 : 401).json({ error: 'Nur für Administratoren.' }));
+  const canRead = (req, res, next) => (settings.anonymousDownload || req.user ? next() : res.status(401).json({ error: 'Bitte anmelden.' }));
+
+  // --- Sitzung ---
+  app.get('/api/session', (req, res) => {
+    res.set('Cache-Control', 'no-store');
     res.json({
-      success: true,
-      message: 'File uploaded successfully',
-      filename: req.file.originalname,
-      dir: req.body.dir || 'root'
+      user: req.user ? auth.publicUser(req.user) : null,
+      anonymousDownload: settings.anonymousDownload,
+      maxUploadMb: MAX_UPLOAD_MB,
+      maxFiles: MAX_FILES,
     });
-  } catch (err) {
-    console.error('Upload error:', err);
-    res.status(500).json({ error: 'Upload failed: ' + err.message });
-  }
-});
+  });
+  app.post('/api/login', async (req, res) => {
+    try {
+      const { username, password } = req.body || {};
+      const r = await auth.login(req, res, String(username || ''), password);
+      res.status(r.status).json(r.error ? { error: r.error } : { user: r.user });
+    } catch (err) { fail(res, err); }
+  });
+  app.post('/api/logout', (req, res) => { auth.logout(req, res); res.json({ ok: true }); });
+  app.post('/api/password', needLogin, async (req, res) => {
+    try {
+      const { oldPassword, newPassword } = req.body || {};
+      const r = await auth.changeOwnPassword(req.user, oldPassword, newPassword, req, res);
+      res.status(r.status).json(r.error ? { error: r.error } : { ok: true });
+    } catch (err) { fail(res, err); }
+  });
 
-// API endpoint to create directory
-app.post('/api/mkdir', express.json(), (req, res) => {
-  try {
-    const { dirName, parentPath } = req.body;
-    if (!dirName || dirName.includes('..')) {
-      return res.status(400).json({ error: 'Invalid directory name' });
-    }
+  // --- Dateien ---
+  app.get('/api/files', canRead, (req, res) => {
+    try {
+      res.set('Cache-Control', 'no-store');
+      res.json(store.list(req.query.dir));
+    } catch (err) { fail(res, err); }
+  });
 
-    let newDir;
-    if (parentPath && !parentPath.includes('..')) {
-      newDir = path.join(FILES_DIR, parentPath, dirName);
-    } else {
-      newDir = path.join(FILES_DIR, dirName);
-    }
+  app.get('/download/*', canRead, (req, res) => {
+    try {
+      const { full } = store.resolve(req.params[0]);
+      if (!fs.statSync(full).isFile()) return res.status(404).json({ error: 'Nicht gefunden.' });
+      res.set('X-Content-Type-Options', 'nosniff');
+      res.download(full, path.basename(full), { dotfiles: 'deny' }, err => {
+        if (err && !res.headersSent) fail(res, err);
+      });
+    } catch (err) { fail(res, err); }
+  });
 
-    if (fs.existsSync(newDir)) {
-      return res.status(400).json({ error: 'Directory already exists' });
-    }
+  const upload = multer({
+    storage: multer.diskStorage({
+      destination(req, file, cb) {
+        try {
+          const { full } = store.resolve(req.query.dir);
+          if (!fs.statSync(full).isDirectory()) throw Object.assign(new Error('Zielordner ungültig.'), { status: 400 });
+          cb(null, full);
+        } catch (err) { cb(err); }
+      },
+      filename(req, file, cb) {
+        const { full } = store.resolve(req.query.dir);
+        cb(null, store.uniqueName(full, store.cleanName(file.originalname)));
+      },
+    }),
+    limits: { fileSize: MAX_UPLOAD_MB * 1024 * 1024, files: MAX_FILES },
+  });
 
-    fs.mkdirSync(newDir, { recursive: true });
-
-    const config = loadConfig();
-    if (!config.directories) config.directories = [];
-    config.directories.push({
-      path: path.relative(FILES_DIR, newDir),
-      created: new Date().toISOString()
+  app.post('/api/upload', needLogin, (req, res) => {
+    upload.array('files', MAX_FILES)(req, res, err => {
+      if (err) {
+        const msg = err.code === 'LIMIT_FILE_SIZE' ? `Datei zu groß (höchstens ${MAX_UPLOAD_MB} MB).`
+          : err.code === 'LIMIT_FILE_COUNT' || err.code === 'LIMIT_UNEXPECTED_FILE' ? `Höchstens ${MAX_FILES} Dateien auf einmal.`
+          : err.status ? err.message : 'Upload fehlgeschlagen.';
+        if (!err.status && !err.code) quiet.error('[upload]', err);
+        return res.status(err.status || (err.code ? 413 : 500)).json({ error: msg });
+      }
+      if (!req.files || !req.files.length) return res.status(400).json({ error: 'Keine Datei empfangen.' });
+      const dir = store.resolve(req.query.dir).rel;
+      const names = req.files.map(f => {
+        store.setOwner(dir ? `${dir}/${f.filename}` : f.filename, req.user.username);
+        return f.filename;
+      });
+      res.json({ ok: true, files: names });
     });
-    saveConfig(config);
+  });
 
-    res.json({ success: true, message: 'Directory created' });
-  } catch (err) {
-    console.error('Mkdir error:', err);
-    res.status(500).json({ error: 'Failed to create directory: ' + err.message });
-  }
-});
+  app.post('/api/mkdir', needLogin, (req, res) => {
+    try {
+      const { parent, name } = req.body || {};
+      res.json({ ok: true, path: store.mkdir(parent, name, req.user.username) });
+    } catch (err) { fail(res, err); }
+  });
 
-// API endpoint to delete file or directory
-app.post('/api/delete', express.json(), (req, res) => {
-  try {
-    const { filePath } = req.body;
-    if (!filePath || filePath.includes('..')) {
-      return res.status(400).json({ error: 'Invalid path' });
-    }
+  app.post('/api/delete', needLogin, (req, res) => {
+    try {
+      const { path: rel } = req.body || {};
+      const { rel: r, full } = store.resolve(rel);
+      const isDir = fs.statSync(full).isDirectory();
+      const own = store.owner(r) === req.user.username;
+      const allowed = req.user.role === 'admin' || (own && (!isDir || store.isEmptyDir(r)));
+      if (!allowed) return res.status(403).json({ error: isDir && own ? 'Nur leere Ordner dürfen selbst gelöscht werden.' : 'Du darfst nur eigene Uploads löschen.' });
+      store.remove(r);
+      res.json({ ok: true });
+    } catch (err) { fail(res, err); }
+  });
 
-    const fullPath = path.join(FILES_DIR, filePath);
-    if (!fullPath.startsWith(FILES_DIR)) {
-      return res.status(403).json({ error: 'Access denied' });
-    }
+  // --- Verwaltung (Administrator) ---
+  app.get('/api/users', needAdmin, (req, res) => res.json({ users: auth.listUsers() }));
+  app.post('/api/users', needAdmin, async (req, res) => {
+    try {
+      const { username, password, role } = req.body || {};
+      const r = await auth.createUser(String(username || ''), password, role || 'user');
+      res.status(r.status).json(r.error ? { error: r.error } : { user: r.user });
+    } catch (err) { fail(res, err); }
+  });
+  app.patch('/api/users/:name', needAdmin, async (req, res) => {
+    try {
+      const { password, role, disabled } = req.body || {};
+      const r = await auth.updateUser(req.params.name, { password, role, disabled });
+      res.status(r.status).json(r.error ? { error: r.error } : { user: r.user });
+    } catch (err) { fail(res, err); }
+  });
+  app.delete('/api/users/:name', needAdmin, (req, res) => {
+    const r = auth.deleteUser(req.params.name);
+    res.status(r.status).json(r.error ? { error: r.error } : { ok: true });
+  });
+  app.put('/api/settings', needAdmin, (req, res) => {
+    const { anonymousDownload } = req.body || {};
+    if (typeof anonymousDownload !== 'boolean') return res.status(400).json({ error: 'Ungültige Einstellung.' });
+    settings.anonymousDownload = anonymousDownload;
+    saveSettings();
+    res.json({ ok: true, anonymousDownload });
+  });
 
-    if (!fs.existsSync(fullPath)) {
-      return res.status(404).json({ error: 'File or directory not found' });
-    }
+  // --- Oberfläche ---
+  app.use('/assets', express.static(path.join(baseDir, 'public'), { index: false, dotfiles: 'ignore', maxAge: '5m' }));
+  app.get('/', (req, res) => {
+    // Eine eigene html/index.html (ältere Installationen) hat weiter Vorrang.
+    const custom = path.join(htmlDir, 'index.html');
+    res.sendFile(fs.existsSync(custom) ? custom : path.join(baseDir, 'public', 'index.html'));
+  });
 
-    const stat = fs.statSync(fullPath);
-    if (stat.isDirectory()) {
-      fs.rmSync(fullPath, { recursive: true, force: true });
-    } else {
-      fs.unlinkSync(fullPath);
-    }
+  app.use('/api', (req, res) => res.status(404).json({ error: 'Nicht gefunden.' }));
+  app.use((err, req, res, next) => { // eslint-disable-line no-unused-vars
+    if (err.type === 'entity.parse.failed') return res.status(400).json({ error: 'Ungültige Anfrage.' });
+    fail(res, err);
+  });
+  return app;
+}
 
-    res.json({ success: true, message: 'Deleted successfully' });
-  } catch (err) {
-    console.error('Delete error:', err);
-    res.status(500).json({ error: 'Delete failed: ' + err.message });
-  }
-});
+module.exports = { createApp };
 
-// API endpoint to get config
-app.get('/api/config', (req, res) => {
-  try {
-    const config = loadConfig();
-    res.json(config);
-  } catch (err) {
-    console.error('Config error:', err);
-    res.status(500).json({ error: 'Failed to load config' });
-  }
-});
-
-// File download endpoint
-app.get('/download/*', (req, res) => {
-  try {
-    const filePath = req.params[0];
-    const fullPath = path.join(FILES_DIR, filePath);
-
-    // Security: prevent directory traversal
-    if (!fullPath.startsWith(FILES_DIR)) {
-      return res.status(403).json({ error: 'Access denied' });
-    }
-
-    if (!fs.existsSync(fullPath)) {
-      return res.status(404).json({ error: 'File not found' });
-    }
-
-    res.download(fullPath);
-  } catch (err) {
-    console.error('Download error:', err);
-    res.status(500).json({ error: 'Download failed' });
-  }
-});
-
-// Main page - serve index.html if it exists, otherwise show file browser
-app.get('/', (req, res) => {
-  const indexPath = path.join(HTML_DIR, 'index.html');
-  if (fs.existsSync(indexPath)) {
-    res.sendFile(indexPath);
-  } else {
-    res.sendFile(path.join(__dirname, 'default-index.html'));
-  }
-});
-
-app.listen(PORT, '0.0.0.0', () => {
-  console.log(`FTP Webpage running on http://0.0.0.0:${PORT}`);
-  console.log(`HTML directory: ${HTML_DIR}`);
-  console.log(`Files directory: ${FILES_DIR}`);
-});
+if (require.main === module) {
+  const PORT = Number(process.env.PORT) || 3003;
+  createApp().then(app => {
+    app.listen(PORT, process.env.BIND_HOST || '0.0.0.0', () => console.log(`FTP Webpage läuft auf Port ${PORT}`));
+  }).catch(err => { console.error('Start fehlgeschlagen:', err.message); process.exit(1); });
+}
