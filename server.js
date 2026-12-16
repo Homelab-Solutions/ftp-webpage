@@ -13,7 +13,7 @@ async function createApp(opts = {}) {
   const baseDir = opts.baseDir || __dirname;
   const dataDir = opts.dataDir || process.env.DATA_DIR || path.join(baseDir, 'data');
   const htmlDir = opts.htmlDir || path.join(baseDir, 'html');
-  const filesDir = opts.filesDir || path.join(htmlDir, 'files');
+  const filesDir = opts.filesDir || process.env.FILES_DIR || path.join(htmlDir, 'files');
   const quiet = opts.quiet ? { log() {}, error() {} } : console;
 
   const auth = createAuth(dataDir, quiet);

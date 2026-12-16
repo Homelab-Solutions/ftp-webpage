@@ -112,3 +112,8 @@ MIT-Lizenz, siehe die Datei `LICENSE` im Projekt.
 ## English summary
 
 FTP Webpage is a lightweight browser file manager (Node.js/Express, no database). Anyone can browse and download files (switchable); uploading, creating folders and deleting require a login. Admins manage users in the browser. Start with `docker compose up -d` (port 3003); the first admin password is written to `data/initial-admin-password.txt` unless `ADMIN_PASSWORD` is set.
+
+## Container-Image und Unraid
+
+Image: `ghcr.io/homelab-solutions/ftp-webpage`, Daten unter `/app/data`, Unraid-Vorlage: `templates/ftp-webpage.xml`.
+Ohne `ADMIN_PASSWORD` steht das zufällige Startpasswort in einer Datei im Datenordner.

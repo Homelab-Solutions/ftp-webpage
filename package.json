@@ -1,6 +1,6 @@
 {
   "name": "ftp-webpage",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Minimal FTP webpage with file listing",
   "main": "server.js",
   "scripts": {
