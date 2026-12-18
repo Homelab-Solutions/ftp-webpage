@@ -1,0 +1,27 @@
+{
+  "port": 3003,
+  "env": { "ADMIN_USER": "admin" },
+  "bereit": "/",
+  "breite": 1280,
+  "hoehe": 800,
+  "schritte": [
+    { "gehe": "/" },
+    { "warte": 800 },
+    { "bild": "01-startseite" },
+    { "klicke": "#loginBtn" },
+    { "warte": 400 },
+    { "fuelle": "#loginUser", "text": "admin" },
+    { "fuelle": "#loginPass", "text": "Demo-Testwert-12345" },
+    { "bild": "02-anmeldung" },
+    { "klicke": "#loginForm button.primaer" },
+    { "warte": 1500 },
+    { "bild": "03-angemeldet" },
+    { "klicke": "#adminBtn" },
+    { "warte": 800 },
+    { "bild": "05-verwaltung" },
+    { "gehe": "/" },
+    { "groesse": [390, 800] },
+    { "warte": 800 },
+    { "bild": "06-telefon" }
+  ]
+}

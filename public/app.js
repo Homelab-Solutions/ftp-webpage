@@ -59,7 +59,7 @@
   // ---------- Sitzung ----------
   async function ladeSitzung() {
     const s = await api('/api/session');
-    Object.assign(state, { user: s.user, require2fa: !!s.require2fa, anon: s.anonymousDownload, maxMb: s.maxUploadMb, maxFiles: s.maxFiles });
+    Object.assign(state, { user: s.user, registration: !!s.registration, require2fa: !!s.require2fa, anon: s.anonymousDownload, maxMb: s.maxUploadMb, maxFiles: s.maxFiles });
     const u = state.user;
     $('userChip').hidden = !u;
     if (u) { $('userChip').textContent = ''; $('userChip').append(el('b', { text: u.username }), ` · ${u.role === 'admin' ? 'Administrator' : 'Benutzer'}`); }
@@ -162,7 +162,7 @@
   function oeffne(dlg) { if (!dlg.open) dlg.showModal(); }
   document.querySelectorAll('dialog [data-schliessen]').forEach(b => b.addEventListener('click', () => b.closest('dialog').close()));
 
-  $('loginBtn').addEventListener('click', () => { zeigeFehler('loginErr'); state.ticket = null; $('loginCodeBox').hidden = true; $('loginPass').value = ''; oeffne($('loginDlg')); $('loginUser').focus(); });
+  $('loginBtn').addEventListener('click', () => { $('regLinkZeile').hidden = !state.registration; zeigeFehler('loginErr'); state.ticket = null; $('loginCodeBox').hidden = true; $('loginPass').value = ''; oeffne($('loginDlg')); $('loginUser').focus(); });
   $('loginForm').addEventListener('submit', async e => {
     e.preventDefault(); zeigeFehler('loginErr');
     try {
@@ -174,6 +174,14 @@
       $('loginPass').value = ''; $('loginDlg').close();
       await ladeSitzung(); await ladeListe(); melde('Angemeldet.');
     } catch (err) { zeigeFehler('loginErr', err.message); if (state.ticket && /abgelaufen|erneut anmelden/.test(err.message)) { state.ticket = null; $('loginCodeBox').hidden = true; } }
+  });
+  $('regOeffnen').addEventListener('click', () => { $('loginDlg').close(); zeigeFehler('regErr'); $('regOk').hidden = true; $('regUser').value = ''; $('regPass').value = ''; $('regWebsite').value = ''; state.regStart = Date.now(); oeffne($('regDlg')); $('regUser').focus(); });
+  $('regForm').addEventListener('submit', async e => {
+    e.preventDefault(); zeigeFehler('regErr'); $('regOk').hidden = true;
+    try {
+      const r = await api('/api/register', { method: 'POST', body: { username: $('regUser').value.trim(), password: $('regPass').value, website: $('regWebsite').value, t: state.regStart } });
+      $('regPass').value = ''; $('regOk').textContent = r.message || 'Antrag gesendet. Der Administrator muss dein Konto freigeben.'; $('regOk').hidden = false;
+    } catch (err) { zeigeFehler('regErr', err.message); }
   });
   $('logoutBtn').addEventListener('click', async () => { await api('/api/logout', { method: 'POST' }).catch(() => {}); await ladeSitzung(); await ladeListe(); melde('Abgemeldet.'); });
 
@@ -230,22 +238,26 @@
       body.append(el('tr', {},
         el('td', { text: u.username + (self ? ' (du)' : '') }),
         el('td', { text: u.role === 'admin' ? 'Administrator' : 'Benutzer' }),
-        el('td', { text: (u.disabled ? 'gesperrt' : 'aktiv') + (u.totp ? ' · 2FA' : '') }),
+        el('td', { text: (u.pending ? 'wartet auf Freigabe' : u.disabled ? 'gesperrt' : 'aktiv') + (u.totp ? ' · 2FA' : '') }),
         el('td', {},
           act(u.role === 'admin' ? 'Zum Benutzer' : 'Zum Admin', () => tun(() => api(`/api/users/${encodeURIComponent(u.username)}`, { method: 'PATCH', body: { role: u.role === 'admin' ? 'user' : 'admin' } }))),
-          ' ', act(u.disabled ? 'Entsperren' : 'Sperren', () => tun(() => api(`/api/users/${encodeURIComponent(u.username)}`, { method: 'PATCH', body: { disabled: !u.disabled } }))),
+          ' ', act(u.pending ? 'Freigeben' : u.disabled ? 'Entsperren' : 'Sperren', () => tun(() => api(`/api/users/${encodeURIComponent(u.username)}`, { method: 'PATCH', body: { disabled: !u.disabled } }))),
           u.totp ? [' ', act('2FA zurücksetzen', () => { if (window.confirm(`2FA für „${u.username}“ zurücksetzen?`)) tun(() => api(`/api/users/${encodeURIComponent(u.username)}`, { method: 'PATCH', body: { resetTotp: true } }), '2FA zurückgesetzt.'); })] : null,
           ' ', act('Passwort', () => { const pw = window.prompt(`Neues Passwort für ${u.username} (mind. 10 Zeichen):`); if (pw) tun(() => api(`/api/users/${encodeURIComponent(u.username)}`, { method: 'PATCH', body: { password: pw } }), 'Passwort gesetzt.'); }),
           ' ', act('Löschen', () => { if (window.confirm(`Benutzer „${u.username}“ löschen? Hochgeladene Dateien bleiben erhalten.`)) tun(() => api(`/api/users/${encodeURIComponent(u.username)}`, { method: 'DELETE' })); }, 'gefahr'))));
     }
   }
   $('adminBtn').addEventListener('click', async () => {
-    zeigeFehler('adminErr'); $('anonToggle').checked = state.anon; $('tfaPflicht').checked = state.require2fa; oeffne($('adminDlg'));
+    zeigeFehler('adminErr'); $('anonToggle').checked = state.anon; $('tfaPflicht').checked = state.require2fa; $('regToggle').checked = !!state.registration; oeffne($('adminDlg'));
     try { await ladeUsers(); } catch (err) { zeigeFehler('adminErr', err.message); }
   });
   $('anonToggle').addEventListener('change', async () => {
     try { await api('/api/settings', { method: 'PUT', body: { anonymousDownload: $('anonToggle').checked } }); state.anon = $('anonToggle').checked; melde(state.anon ? 'Anonymes Herunterladen ist erlaubt.' : 'Anonymes Herunterladen ist ausgeschaltet.'); }
     catch (err) { $('anonToggle').checked = state.anon; zeigeFehler('adminErr', err.message); }
+  });
+  $('regToggle').addEventListener('change', async () => {
+    try { await api('/api/settings', { method: 'PUT', body: { registration: $('regToggle').checked } }); state.registration = $('regToggle').checked; melde(state.registration ? 'Selbstregistrierung ist eingeschaltet.' : 'Selbstregistrierung ist ausgeschaltet.'); }
+    catch (err) { $('regToggle').checked = !!state.registration; zeigeFehler('adminErr', err.message); }
   });
   $('tfaPflicht').addEventListener('change', async () => {
     try { await api('/api/settings', { method: 'PUT', body: { require2fa: $('tfaPflicht').checked } }); state.require2fa = $('tfaPflicht').checked; melde(state.require2fa ? '2FA ist jetzt Pflicht.' : '2FA ist nicht mehr Pflicht.'); }

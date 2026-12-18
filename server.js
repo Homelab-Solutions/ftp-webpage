@@ -23,7 +23,7 @@ async function createApp(opts = {}) {
 
   // --- Einstellungen (nur: anonymer Download an/aus) ---
   const settingsFile = path.join(dataDir, 'settings.json');
-  let settings = { anonymousDownload: process.env.ANONYMOUS_DOWNLOAD !== 'false', require2fa: false };
+  let settings = { anonymousDownload: process.env.ANONYMOUS_DOWNLOAD !== 'false', require2fa: false, registration: false };
   try { if (fs.existsSync(settingsFile)) Object.assign(settings, JSON.parse(fs.readFileSync(settingsFile, 'utf8'))); } catch { /* Standard */ }
   const saveSettings = () => fs.writeFileSync(settingsFile, JSON.stringify(settings), { mode: 0o600 });
 
@@ -78,9 +78,27 @@ async function createApp(opts = {}) {
       user: req.user ? auth.publicUser(req.user) : null,
       anonymousDownload: settings.anonymousDownload,
       require2fa: settings.require2fa,
+      registration: settings.registration,
       maxUploadMb: MAX_UPLOAD_MB,
       maxFiles: MAX_FILES,
     });
+  });
+  // --- Selbstregistrierung (vom Administrator ein-/ausschaltbar, Standard aus): Antrag, Freigabe durch den Administrator ---
+  const regVersuche = new Map(); // IP -> Zeitstempel der letzten Stunde
+  app.post('/api/register', async (req, res) => {
+    try {
+      if (!settings.registration) return res.status(403).json({ error: 'Die Registrierung ist ausgeschaltet.' });
+      const { username, password, website, t } = req.body || {};
+      const jetzt = Date.now();
+      const liste = (regVersuche.get(req.ip) || []).filter(x => jetzt - x < 3600e3);
+      if (liste.length >= 5) return res.status(429).json({ error: 'Zu viele Anträge. Bitte später erneut versuchen.' });
+      liste.push(jetzt); regVersuche.set(req.ip, liste); if (regVersuche.size > 5000) regVersuche.clear();
+      if (website) return res.status(202).json({ ok: true }); // verstecktes Feld ausgefüllt: Bot, neutral antworten
+      const dauer = jetzt - Number(t);
+      if (!(dauer >= 3000 && dauer < 6 * 3600e3)) return res.status(400).json({ error: 'Bitte das Formular in Ruhe ausfüllen und erneut senden.' });
+      const r = await auth.registriere(String(username || ''), password);
+      res.status(r.status).json(r.error ? { error: r.error } : { ok: true, message: 'Antrag gesendet. Der Administrator muss dein Konto freigeben.' });
+    } catch (err) { fail(res, err); }
   });
   app.post('/api/login', async (req, res) => {
     try {
@@ -224,14 +242,19 @@ async function createApp(opts = {}) {
     res.status(r.status).json(r.error ? { error: r.error } : { ok: true });
   });
   app.put('/api/settings', needAdmin, (req, res) => {
-    const { anonymousDownload, require2fa } = req.body || {};
+    const { anonymousDownload, require2fa, registration } = req.body || {};
+    if (registration !== undefined) {
+      if (typeof registration !== 'boolean') return res.status(400).json({ error: 'Ungültige Einstellung.' });
+      settings.registration = registration; saveSettings();
+      if (anonymousDownload === undefined && require2fa === undefined) return res.json({ ok: true, registration });
+    }
     if (anonymousDownload !== undefined && typeof anonymousDownload !== 'boolean') return res.status(400).json({ error: 'Ungültige Einstellung.' });
     if (require2fa !== undefined && typeof require2fa !== 'boolean') return res.status(400).json({ error: 'Ungültige Einstellung.' });
     if (anonymousDownload === undefined && require2fa === undefined) return res.status(400).json({ error: 'Ungültige Einstellung.' });
     if (anonymousDownload !== undefined) settings.anonymousDownload = anonymousDownload;
     if (require2fa !== undefined) settings.require2fa = require2fa;
     saveSettings();
-    res.json({ ok: true, anonymousDownload: settings.anonymousDownload, require2fa: settings.require2fa });
+    res.json({ ok: true, anonymousDownload: settings.anonymousDownload, require2fa: settings.require2fa, registration: settings.registration });
   });
 
   // --- Oberfläche ---

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.1 - 2026-12-18
+
+- Sicherheit: `qs` auf 6.17.2 angehoben (bekannte Schwachstelle GHSA-6pq8-jhm2-2vcw in der von Express 4 mitgelieferten Version 6.16.0) per `overrides`.
+
+## 1.3.0 - 2026-12-18
+
+- Selbstregistrierung: Der Administrator kann sie in der Verwaltung ein- und ausschalten (Standard: aus). Anträge sind erst nach Freigabe durch den Administrator nutzbar; Schutz durch Begrenzung je IP, verstecktes Feld und Mindestzeit; unbearbeitete Anträge verfallen nach 14 Tagen. Konten kann der Administrator weiterhin jederzeit selbst anlegen.
+
 ## 1.2.0 - 2026-12-18
 
 - Passwortfelder mit Auge-Symbol (anzeigen/verbergen).

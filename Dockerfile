@@ -1,4 +1,4 @@
-FROM mirror.gcr.io/library/node:22-alpine
+FROM mirror.gcr.io/library/node:26-alpine
 LABEL org.opencontainers.image.source="https://github.com/Homelab-Solutions/ftp-webpage"
 ENV NODE_ENV=production PORT=3003 DATA_DIR=/app/data FILES_DIR=/app/data/files PUID=99 PGID=100
 RUN apk add --no-cache su-exec
