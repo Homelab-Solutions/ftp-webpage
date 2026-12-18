@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.4 - 2026-12-18
+
+- Sicherheit: veraltete Abhängigkeiten aktualisiert, AES-GCM-Entschlüsselung mit fester Tag-Länge.
+
 ## 1.0.3 - 2026-12-16
 
 - Support-Adresse info@mildenberger.ms in der README ergänzt.

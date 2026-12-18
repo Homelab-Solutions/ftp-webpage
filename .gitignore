@@ -10,7 +10,6 @@ dist/
 build/
 
 # --- AppFactory: Veröffentlichungsschutz ---
-.env
 .env.*
 !.env.example
 !.env.template
@@ -22,7 +21,7 @@ credentials*
 *.sqlite-wal
 *.sqlite-shm
 *.db
-*.log
-node_modules/
 data/
 config.json
+
+privat/
