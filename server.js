@@ -5,6 +5,7 @@ const path = require('path');
 const multer = require('multer');
 const { createAuth } = require('./lib/auth');
 const { createFiles } = require('./lib/files');
+const QRCode = require('qrcode');
 
 const MAX_UPLOAD_MB = Number(process.env.MAX_UPLOAD_MB) > 0 ? Number(process.env.MAX_UPLOAD_MB) : 500;
 const MAX_FILES = 20;
@@ -22,7 +23,7 @@ async function createApp(opts = {}) {
 
   // --- Einstellungen (nur: anonymer Download an/aus) ---
   const settingsFile = path.join(dataDir, 'settings.json');
-  let settings = { anonymousDownload: process.env.ANONYMOUS_DOWNLOAD !== 'false' };
+  let settings = { anonymousDownload: process.env.ANONYMOUS_DOWNLOAD !== 'false', require2fa: false };
   try { if (fs.existsSync(settingsFile)) Object.assign(settings, JSON.parse(fs.readFileSync(settingsFile, 'utf8'))); } catch { /* Standard */ }
   const saveSettings = () => fs.writeFileSync(settingsFile, JSON.stringify(settings), { mode: 0o600 });
 
@@ -54,6 +55,12 @@ async function createApp(opts = {}) {
   });
 
   app.use((req, res, next) => { req.user = auth.userFromRequest(req); next(); });
+  // Verlangt der Administrator 2FA, bleibt bis zur Einrichtung nur Sitzung, Abmelden und 2FA erreichbar
+  app.use('/api', (req, res, next) => {
+    if (!settings.require2fa || !req.user || req.user.ton) return next();
+    if (req.path === '/session' || req.path === '/logout' || req.path.startsWith('/2fa/')) return next();
+    res.status(403).json({ error: 'Bitte zuerst 2FA einrichten (Der Administrator verlangt sie).', need2fa: true });
+  });
 
   const fail = (res, err) => {
     const status = err.status || 500;
@@ -70,6 +77,7 @@ async function createApp(opts = {}) {
     res.json({
       user: req.user ? auth.publicUser(req.user) : null,
       anonymousDownload: settings.anonymousDownload,
+      require2fa: settings.require2fa,
       maxUploadMb: MAX_UPLOAD_MB,
       maxFiles: MAX_FILES,
     });
@@ -78,7 +86,33 @@ async function createApp(opts = {}) {
     try {
       const { username, password } = req.body || {};
       const r = await auth.login(req, res, String(username || ''), password);
+      res.status(r.status).json(r.error ? { error: r.error } : r.needs2fa ? { needs2fa: true, ticket: r.ticket } : { user: r.user });
+    } catch (err) { fail(res, err); }
+  });
+  app.post('/api/login/2fa', async (req, res) => {
+    try {
+      const { ticket, code } = req.body || {};
+      const r = await auth.login2fa(req, res, ticket, code);
       res.status(r.status).json(r.error ? { error: r.error } : { user: r.user });
+    } catch (err) { fail(res, err); }
+  });
+  app.post('/api/2fa/start', needLogin, async (req, res) => {
+    try {
+      const r = auth.totpStart(req.user);
+      if (r.error) return res.status(r.status).json({ error: r.error });
+      res.json({ geheimnis: r.geheimnis, qr: await QRCode.toDataURL(r.uri, { margin: 1, width: 220 }) });
+    } catch (err) { fail(res, err); }
+  });
+  app.post('/api/2fa/activate', needLogin, (req, res) => {
+    const r = auth.totpAktivieren(req.user, (req.body || {}).code);
+    res.status(r.status).json(r.error ? { error: r.error } : { codes: r.codes });
+  });
+  app.post('/api/2fa/disable', needLogin, async (req, res) => {
+    try {
+      if (settings.require2fa) return res.status(409).json({ error: 'Der Administrator verlangt 2FA. Sie kann nicht ausgeschaltet werden.' });
+      const { password, code } = req.body || {};
+      const r = await auth.totpAusschalten(req.user, password, code);
+      res.status(r.status).json(r.error ? { error: r.error } : { ok: true });
     } catch (err) { fail(res, err); }
   });
   app.post('/api/logout', (req, res) => { auth.logout(req, res); res.json({ ok: true }); });
@@ -176,7 +210,11 @@ async function createApp(opts = {}) {
   });
   app.patch('/api/users/:name', needAdmin, async (req, res) => {
     try {
-      const { password, role, disabled } = req.body || {};
+      const { password, role, disabled, resetTotp } = req.body || {};
+      if (resetTotp === true) {
+        const z = auth.totpZuruecksetzen(req.params.name);
+        return res.status(z.status).json(z.error ? { error: z.error } : { user: z.user });
+      }
       const r = await auth.updateUser(req.params.name, { password, role, disabled });
       res.status(r.status).json(r.error ? { error: r.error } : { user: r.user });
     } catch (err) { fail(res, err); }
@@ -186,11 +224,14 @@ async function createApp(opts = {}) {
     res.status(r.status).json(r.error ? { error: r.error } : { ok: true });
   });
   app.put('/api/settings', needAdmin, (req, res) => {
-    const { anonymousDownload } = req.body || {};
-    if (typeof anonymousDownload !== 'boolean') return res.status(400).json({ error: 'Ungültige Einstellung.' });
-    settings.anonymousDownload = anonymousDownload;
+    const { anonymousDownload, require2fa } = req.body || {};
+    if (anonymousDownload !== undefined && typeof anonymousDownload !== 'boolean') return res.status(400).json({ error: 'Ungültige Einstellung.' });
+    if (require2fa !== undefined && typeof require2fa !== 'boolean') return res.status(400).json({ error: 'Ungültige Einstellung.' });
+    if (anonymousDownload === undefined && require2fa === undefined) return res.status(400).json({ error: 'Ungültige Einstellung.' });
+    if (anonymousDownload !== undefined) settings.anonymousDownload = anonymousDownload;
+    if (require2fa !== undefined) settings.require2fa = require2fa;
     saveSettings();
-    res.json({ ok: true, anonymousDownload });
+    res.json({ ok: true, anonymousDownload: settings.anonymousDownload, require2fa: settings.require2fa });
   });
 
   // --- Oberfläche ---

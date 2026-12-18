@@ -26,6 +26,7 @@
         <span id="userChip" class="chip" hidden></span>
         <button id="adminBtn" class="knopf" hidden>Verwaltung</button>
         <button id="pwBtn" class="knopf" hidden>Passwort</button>
+        <button id="tfaBtn" class="knopf" hidden>2FA</button>
         <button id="loginBtn" class="knopf primaer">Anmelden</button>
         <button id="logoutBtn" class="knopf" hidden>Abmelden</button>
       </div>
@@ -60,6 +61,7 @@
       <p class="klein">Zum Herunterladen brauchst du keine Anmeldung. Hochladen ist nur mit Konto möglich.</p>
       <label>Benutzername <input id="loginUser" autocomplete="username" required></label>
       <label>Passwort <input id="loginPass" type="password" autocomplete="current-password" required></label>
+      <label id="loginCodeBox" hidden>Code aus der Authenticator-App (oder Wiederherstellungscode) <input id="loginCode" autocomplete="one-time-code" inputmode="numeric"></label>
       <p id="loginErr" class="fehler" role="alert" hidden></p>
       <div class="dlg-aktionen"><button type="button" class="knopf" data-schliessen>Abbrechen</button><button class="knopf primaer">Anmelden</button></div>
     </form>
@@ -84,10 +86,34 @@
     </form>
   </dialog>
 
+  <dialog id="tfaDlg">
+    <div class="dlg">
+      <h2>Zwei-Faktor-Anmeldung (2FA)</h2>
+      <p id="tfaInfo" class="klein"></p>
+      <div id="tfaSetup" hidden>
+        <p class="klein">Mit einer Authenticator-App (z. B. Aegis, Google oder Microsoft Authenticator) scannen:</p>
+        <img id="tfaQr" alt="QR-Code für die Authenticator-App" width="220" height="220">
+        <p class="klein">Oder den Schlüssel eintragen: <code id="tfaKey"></code></p>
+        <form id="tfaForm"><label>6-stelliger Code aus der App <input id="tfaCode" autocomplete="one-time-code" inputmode="numeric" required></label>
+        <button class="knopf primaer">Bestätigen und aktivieren</button></form>
+      </div>
+      <div id="tfaCodes" hidden><p><strong>Wiederherstellungscodes</strong> (jeder gilt einmal; jetzt notieren, sie werden nicht noch einmal angezeigt):</p><pre id="tfaCodeListe"></pre></div>
+      <form id="tfaOffForm" hidden>
+        <label>Passwort <input id="tfaOffPass" type="password" autocomplete="current-password" required></label>
+        <label>Code (oder Wiederherstellungscode) <input id="tfaOffCode" autocomplete="one-time-code" required></label>
+        <button class="knopf gefahr">2FA ausschalten</button>
+      </form>
+      <button id="tfaStartBtn" class="knopf primaer" type="button" hidden>2FA einrichten</button>
+      <p id="tfaErr" class="fehler" role="alert" hidden></p>
+      <div class="dlg-aktionen"><button type="button" class="knopf" data-schliessen>Schließen</button></div>
+    </div>
+  </dialog>
+
   <dialog id="adminDlg" class="breit">
     <div class="dlg">
       <h2>Verwaltung</h2>
       <label class="schalter"><input type="checkbox" id="anonToggle"> <span>Anonymes Herunterladen erlauben <small>(Hochladen ist immer nur mit Anmeldung möglich)</small></span></label>
+      <label class="schalter"><input type="checkbox" id="tfaPflicht"> <span>2FA für alle verlangen <small>(wer noch keine hat, muss sie bei der nächsten Anmeldung einrichten)</small></span></label>
       <h3>Benutzer</h3>
       <div class="tabelle-rahmen"><table class="tabelle"><thead><tr><th>Benutzer</th><th>Rolle</th><th>Status</th><th><span class="nur-leser">Aktionen</span></th></tr></thead><tbody id="userRows"></tbody></table></div>
       <form id="userForm" class="zeile-form">

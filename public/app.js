@@ -59,11 +59,11 @@
   // ---------- Sitzung ----------
   async function ladeSitzung() {
     const s = await api('/api/session');
-    Object.assign(state, { user: s.user, anon: s.anonymousDownload, maxMb: s.maxUploadMb, maxFiles: s.maxFiles });
+    Object.assign(state, { user: s.user, require2fa: !!s.require2fa, anon: s.anonymousDownload, maxMb: s.maxUploadMb, maxFiles: s.maxFiles });
     const u = state.user;
     $('userChip').hidden = !u;
     if (u) { $('userChip').textContent = ''; $('userChip').append(el('b', { text: u.username }), ` · ${u.role === 'admin' ? 'Administrator' : 'Benutzer'}`); }
-    $('loginBtn').hidden = !!u; $('logoutBtn').hidden = !u; $('pwBtn').hidden = !u;
+    $('loginBtn').hidden = !!u; $('logoutBtn').hidden = !u; $('pwBtn').hidden = !u; $('tfaBtn').hidden = !u;
     $('adminBtn').hidden = !(u && u.role === 'admin');
     $('uploadBtn').hidden = !u; $('mkdirBtn').hidden = !u;
     const h = $('hinweis');
@@ -71,6 +71,7 @@
       h.hidden = false;
       h.textContent = state.anon ? 'Du bist nicht angemeldet. Herunterladen ist ohne Anmeldung möglich, Hochladen nur mit Konto.' : 'Bitte anmelden, um die Dateien zu sehen.';
     } else h.hidden = true;
+    if (u && state.require2fa && !u.totp) { h.hidden = false; h.textContent = 'Der Administrator verlangt 2FA. Bitte jetzt einrichten (Knopf „2FA“).'; if (!state.tfaGezeigt) { state.tfaGezeigt = true; oeffneTfa(); } }
   }
 
   // ---------- Liste ----------
@@ -161,14 +162,18 @@
   function oeffne(dlg) { if (!dlg.open) dlg.showModal(); }
   document.querySelectorAll('dialog [data-schliessen]').forEach(b => b.addEventListener('click', () => b.closest('dialog').close()));
 
-  $('loginBtn').addEventListener('click', () => { zeigeFehler('loginErr'); $('loginPass').value = ''; oeffne($('loginDlg')); $('loginUser').focus(); });
+  $('loginBtn').addEventListener('click', () => { zeigeFehler('loginErr'); state.ticket = null; $('loginCodeBox').hidden = true; $('loginPass').value = ''; oeffne($('loginDlg')); $('loginUser').focus(); });
   $('loginForm').addEventListener('submit', async e => {
     e.preventDefault(); zeigeFehler('loginErr');
     try {
-      await api('/api/login', { method: 'POST', body: { username: $('loginUser').value.trim(), password: $('loginPass').value } });
+      let r;
+      if (state.ticket) r = await api('/api/login/2fa', { method: 'POST', body: { ticket: state.ticket, code: $('loginCode').value } });
+      else r = await api('/api/login', { method: 'POST', body: { username: $('loginUser').value.trim(), password: $('loginPass').value } });
+      if (r.needs2fa) { state.ticket = r.ticket; $('loginCodeBox').hidden = false; $('loginCode').value = ''; $('loginCode').focus(); return; }
+      state.ticket = null; $('loginCodeBox').hidden = true; $('loginCode').value = '';
       $('loginPass').value = ''; $('loginDlg').close();
       await ladeSitzung(); await ladeListe(); melde('Angemeldet.');
-    } catch (err) { zeigeFehler('loginErr', err.message); }
+    } catch (err) { zeigeFehler('loginErr', err.message); if (state.ticket && /abgelaufen|erneut anmelden/.test(err.message)) { state.ticket = null; $('loginCodeBox').hidden = true; } }
   });
   $('logoutBtn').addEventListener('click', async () => { await api('/api/logout', { method: 'POST' }).catch(() => {}); await ladeSitzung(); await ladeListe(); melde('Abgemeldet.'); });
 
@@ -186,6 +191,34 @@
     catch (err) { zeigeFehler('pwErr', err.message); }
   });
 
+  // ---------- 2FA ----------
+  function tfaAnsicht() {
+    const an = !!(state.user && state.user.totp);
+    $('tfaInfo').textContent = an ? '2FA ist aktiv. Bei der Anmeldung wird nach dem Passwort ein Code verlangt.' : '2FA schützt das Konto zusätzlich zum Passwort. Dafür wird eine Authenticator-App benötigt.';
+    $('tfaStartBtn').hidden = an; $('tfaSetup').hidden = true; $('tfaCodes').hidden = true; $('tfaOffForm').hidden = !an || state.require2fa;
+    zeigeFehler('tfaErr');
+  }
+  function oeffneTfa() { tfaAnsicht(); oeffne($('tfaDlg')); }
+  $('tfaBtn').addEventListener('click', oeffneTfa);
+  $('tfaStartBtn').addEventListener('click', async () => {
+    zeigeFehler('tfaErr');
+    try { const r = await api('/api/2fa/start', { method: 'POST' }); $('tfaQr').src = r.qr; $('tfaKey').textContent = r.geheimnis; $('tfaSetup').hidden = false; $('tfaStartBtn').hidden = true; $('tfaCode').value = ''; $('tfaCode').focus(); }
+    catch (err) { zeigeFehler('tfaErr', err.message); }
+  });
+  $('tfaForm').addEventListener('submit', async e => {
+    e.preventDefault(); zeigeFehler('tfaErr');
+    try {
+      const r = await api('/api/2fa/activate', { method: 'POST', body: { code: $('tfaCode').value } });
+      $('tfaSetup').hidden = true; $('tfaCodes').hidden = false; $('tfaCodeListe').textContent = r.codes.join('\n'); $('tfaInfo').textContent = '2FA ist jetzt aktiv.';
+      await ladeSitzung();
+    } catch (err) { zeigeFehler('tfaErr', err.message); }
+  });
+  $('tfaOffForm').addEventListener('submit', async e => {
+    e.preventDefault(); zeigeFehler('tfaErr');
+    try { await api('/api/2fa/disable', { method: 'POST', body: { password: $('tfaOffPass').value, code: $('tfaOffCode').value } }); $('tfaOffPass').value = ''; $('tfaOffCode').value = ''; await ladeSitzung(); tfaAnsicht(); melde('2FA ist ausgeschaltet.'); }
+    catch (err) { zeigeFehler('tfaErr', err.message); }
+  });
+
   // ---------- Verwaltung ----------
   async function ladeUsers() {
     const { users } = await api('/api/users');
@@ -197,21 +230,26 @@
       body.append(el('tr', {},
         el('td', { text: u.username + (self ? ' (du)' : '') }),
         el('td', { text: u.role === 'admin' ? 'Administrator' : 'Benutzer' }),
-        el('td', { text: u.disabled ? 'gesperrt' : 'aktiv' }),
+        el('td', { text: (u.disabled ? 'gesperrt' : 'aktiv') + (u.totp ? ' · 2FA' : '') }),
         el('td', {},
           act(u.role === 'admin' ? 'Zum Benutzer' : 'Zum Admin', () => tun(() => api(`/api/users/${encodeURIComponent(u.username)}`, { method: 'PATCH', body: { role: u.role === 'admin' ? 'user' : 'admin' } }))),
           ' ', act(u.disabled ? 'Entsperren' : 'Sperren', () => tun(() => api(`/api/users/${encodeURIComponent(u.username)}`, { method: 'PATCH', body: { disabled: !u.disabled } }))),
+          u.totp ? [' ', act('2FA zurücksetzen', () => { if (window.confirm(`2FA für „${u.username}“ zurücksetzen?`)) tun(() => api(`/api/users/${encodeURIComponent(u.username)}`, { method: 'PATCH', body: { resetTotp: true } }), '2FA zurückgesetzt.'); })] : null,
           ' ', act('Passwort', () => { const pw = window.prompt(`Neues Passwort für ${u.username} (mind. 10 Zeichen):`); if (pw) tun(() => api(`/api/users/${encodeURIComponent(u.username)}`, { method: 'PATCH', body: { password: pw } }), 'Passwort gesetzt.'); }),
           ' ', act('Löschen', () => { if (window.confirm(`Benutzer „${u.username}“ löschen? Hochgeladene Dateien bleiben erhalten.`)) tun(() => api(`/api/users/${encodeURIComponent(u.username)}`, { method: 'DELETE' })); }, 'gefahr'))));
     }
   }
   $('adminBtn').addEventListener('click', async () => {
-    zeigeFehler('adminErr'); $('anonToggle').checked = state.anon; oeffne($('adminDlg'));
+    zeigeFehler('adminErr'); $('anonToggle').checked = state.anon; $('tfaPflicht').checked = state.require2fa; oeffne($('adminDlg'));
     try { await ladeUsers(); } catch (err) { zeigeFehler('adminErr', err.message); }
   });
   $('anonToggle').addEventListener('change', async () => {
     try { await api('/api/settings', { method: 'PUT', body: { anonymousDownload: $('anonToggle').checked } }); state.anon = $('anonToggle').checked; melde(state.anon ? 'Anonymes Herunterladen ist erlaubt.' : 'Anonymes Herunterladen ist ausgeschaltet.'); }
     catch (err) { $('anonToggle').checked = state.anon; zeigeFehler('adminErr', err.message); }
+  });
+  $('tfaPflicht').addEventListener('change', async () => {
+    try { await api('/api/settings', { method: 'PUT', body: { require2fa: $('tfaPflicht').checked } }); state.require2fa = $('tfaPflicht').checked; melde(state.require2fa ? '2FA ist jetzt Pflicht.' : '2FA ist nicht mehr Pflicht.'); }
+    catch (err) { $('tfaPflicht').checked = state.require2fa; zeigeFehler('adminErr', err.message); }
   });
   $('userForm').addEventListener('submit', async e => {
     e.preventDefault(); zeigeFehler('adminErr');

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.0 - 2026-12-18
+
+- Neu: Zwei-Faktor-Anmeldung (2FA) mit Authenticator-App (TOTP), QR-Code, einmaligen Wiederherstellungscodes und Notfall-Zurücksetzen durch den Administrator.
+- Der Administrator kann 2FA für alle Benutzer verlangen.
+
 ## 1.0.4 - 2026-12-18
 
 - Sicherheit: veraltete Abhängigkeiten aktualisiert, AES-GCM-Entschlüsselung mit fester Tag-Länge.
