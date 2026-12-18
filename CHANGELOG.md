@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.0 - 2026-12-18
+
+- Passwortfelder mit Auge-Symbol (anzeigen/verbergen).
+- „Passwort vergessen?“: Hinweis auf der Anmeldeseite mit Anleitung zur Wiederherstellung auf dem Server, dazu ein Notfall-Werkzeug im Container.
+
 ## 1.1.0 - 2026-12-18
 
 - Neu: Zwei-Faktor-Anmeldung (2FA) mit Authenticator-App (TOTP), QR-Code, einmaligen Wiederherstellungscodes und Notfall-Zurücksetzen durch den Administrator.

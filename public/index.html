@@ -63,6 +63,9 @@
       <label>Passwort <input id="loginPass" type="password" autocomplete="current-password" required></label>
       <label id="loginCodeBox" hidden>Code aus der Authenticator-App (oder Wiederherstellungscode) <input id="loginCode" autocomplete="one-time-code" inputmode="numeric"></label>
       <p id="loginErr" class="fehler" role="alert" hidden></p>
+      <details class="klein"><summary>Passwort vergessen?</summary>
+        <p>Diese App versendet keine E-Mails. Ein Administrator kann dein Passwort unter „Benutzer“ neu setzen. Ist das Administrator-Konto betroffen, hilft auf dem Server: <code>docker exec -it &lt;Containername&gt; node lib/passwort-zuruecksetzen.js &lt;Benutzername&gt; "&lt;neues Passwort&gt;"</code> und danach <code>docker restart &lt;Containername&gt;</code>.</p>
+      </details>
       <div class="dlg-aktionen"><button type="button" class="knopf" data-schliessen>Abbrechen</button><button class="knopf primaer">Anmelden</button></div>
     </form>
   </dialog>
@@ -127,6 +130,7 @@
     </div>
   </dialog>
 
+  <script src="/assets/pw-auge.js"></script>
   <script src="/assets/app.js"></script>
 </body>
 </html>

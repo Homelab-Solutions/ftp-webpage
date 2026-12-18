@@ -121,3 +121,9 @@ dialog::backdrop { background: rgba(5, 10, 20, .55); }
 }
 .meta-mobil { display: none; color: var(--leise); font-size: .85rem; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+/* Passwortfelder mit Auge-Symbol */
+.pw-wrap{position:relative;display:block}
+.pw-wrap input{width:100%;box-sizing:border-box;padding-right:3rem}
+.pw-auge{position:absolute;right:.25rem;top:50%;transform:translateY(-50%);min-width:44px;min-height:44px;background:none;border:0;cursor:pointer;font-size:1.1rem;color:inherit}
+.pw-auge[aria-pressed="true"]{opacity:.6}
