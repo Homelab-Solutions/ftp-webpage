@@ -6,6 +6,7 @@ const multer = require('multer');
 const { createAuth } = require('./lib/auth');
 const { createFiles } = require('./lib/files');
 const QRCode = require('qrcode');
+const { createStatisch } = require('./lib/statisch');
 
 const MAX_UPLOAD_MB = Number(process.env.MAX_UPLOAD_MB) > 0 ? Number(process.env.MAX_UPLOAD_MB) : 500;
 const MAX_FILES = 20;
@@ -35,8 +36,12 @@ async function createApp(opts = {}) {
     res.set({
       'X-Content-Type-Options': 'nosniff',
       'Referrer-Policy': 'same-origin',
+      'X-Frame-Options': 'DENY',
+      'Cross-Origin-Opener-Policy': 'same-origin',
+      'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=()',
       'Content-Security-Policy': "default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'",
     });
+    if (req.secure) res.set('Strict-Transport-Security', 'max-age=15552000');
     next();
   });
   app.use(express.json({ limit: '100kb' }));
@@ -55,6 +60,13 @@ async function createApp(opts = {}) {
   });
 
   app.use((req, res, next) => { req.user = auth.userFromRequest(req); next(); });
+  // Erstpasswort noch nicht geändert: bis dahin nur Sitzung, Abmelden und Passwortwechsel.
+  app.use('/api', (req, res, next) => {
+    if (!req.user || !req.user.mc) return next();
+    if (req.path === '/session' || req.path === '/logout' || req.path === '/password') return next();
+    res.status(403).json({ error: 'Bitte zuerst das Erstpasswort ändern.', mustChange: true });
+  });
+  app.use('/download', (req, res, next) => (req.user && req.user.mc ? res.status(403).json({ error: 'Bitte zuerst das Erstpasswort ändern.', mustChange: true }) : next()));
   // Verlangt der Administrator 2FA, bleibt bis zur Einrichtung nur Sitzung, Abmelden und 2FA erreichbar
   app.use('/api', (req, res, next) => {
     if (!settings.require2fa || !req.user || req.user.ton) return next();
@@ -78,6 +90,7 @@ async function createApp(opts = {}) {
       user: req.user ? auth.publicUser(req.user) : null,
       anonymousDownload: settings.anonymousDownload,
       require2fa: settings.require2fa,
+      erstzugang: auth.erstzugangAktiv(),
       registration: settings.registration,
       maxUploadMb: MAX_UPLOAD_MB,
       maxFiles: MAX_FILES,
@@ -129,7 +142,7 @@ async function createApp(opts = {}) {
     try {
       if (settings.require2fa) return res.status(409).json({ error: 'Der Administrator verlangt 2FA. Sie kann nicht ausgeschaltet werden.' });
       const { password, code } = req.body || {};
-      const r = await auth.totpAusschalten(req.user, password, code);
+      const r = await auth.totpAusschalten(req.user, password, code, req);
       res.status(r.status).json(r.error ? { error: r.error } : { ok: true });
     } catch (err) { fail(res, err); }
   });
@@ -258,11 +271,12 @@ async function createApp(opts = {}) {
   });
 
   // --- Oberfläche ---
-  app.use('/assets', express.static(path.join(baseDir, 'public'), { index: false, dotfiles: 'ignore', maxAge: '5m' }));
+  const statisch = createStatisch(path.join(baseDir, 'public'));
+  app.use('/assets', statisch.assets);
   app.get('/', (req, res) => {
     // Eine eigene html/index.html (ältere Installationen) hat weiter Vorrang.
     const custom = path.join(htmlDir, 'index.html');
-    res.sendFile(fs.existsSync(custom) ? custom : path.join(baseDir, 'public', 'index.html'));
+    statisch.sende(req, res, fs.existsSync(custom) ? custom : path.join(baseDir, 'public', 'index.html'), { maxAge: 0 });
   });
 
   app.use('/api', (req, res) => res.status(404).json({ error: 'Nicht gefunden.' }));

@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.0 - 2026-12-19
+
+- Erstzugang `admin`/`admin`, wenn kein `ADMIN_PASSWORD` gesetzt ist: Der Passwortwechsel wird beim ersten Login serverseitig erzwungen (bis dahin ist alles außer Sitzung, Abmelden und Passwortwechsel gesperrt); die Anmeldeseite weist darauf hin, solange der Erstzugang gilt. Die Datei `initial-admin-password.txt` entfällt.
+- Sicherheit: Anmeldebremse zusätzlich je IP (gegen Passwort-Sprühen über viele Konten), Bremse auch beim Passwortwechsel und beim Ausschalten von 2FA, neues Passwort darf nicht „admin“/Benutzername/altes Passwort sein, Header `X-Frame-Options`, `Permissions-Policy`, `Cross-Origin-Opener-Policy`, HSTS hinter HTTPS.
+- Neues Design: vier Paletten (Hell, Dunkel, Sand, Moos) plus „Automatisch“, eigene Schrift- und Farbwahl, Konto-Menü, bessere Bedienung auf dem Telefon (Bedienelemente mindestens 44 px), Kontrast aller Textpaare mindestens 4,5:1, `prefers-reduced-motion` beachtet.
+- Schneller: Oberfläche wird mit gzip (zwischengespeichert) und ETag ausgeliefert, Übertragung der Startseite samt Skript und Stil von rund 40 KB auf rund 13 KB.
+- Sicherung und Wiederherstellung: `node lib/sicherung.js sichern|wiederherstellen <datei.tar.gz>` (Archive mit Verknüpfungen oder ohne `users.json` werden abgelehnt).
+- Neues Icon, neue Beispielbilder, README überarbeitet; Tests für Erstzugang, Header/gzip, Bremse und Sicherung ergänzt (`npm test` führt jetzt alle Tests aus).
+
 ## 1.3.1 - 2026-12-18
 
 - Sicherheit: `qs` auf 6.17.2 angehoben (bekannte Schwachstelle GHSA-6pq8-jhm2-2vcw in der von Express 4 mitgelieferten Version 6.16.0) per `overrides`.

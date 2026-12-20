@@ -1,27 +1,77 @@
 {
   "port": 3003,
-  "env": { "ADMIN_USER": "admin" },
+  "env": {
+    "ADMIN_USER": "admin"
+  },
   "bereit": "/",
   "breite": 1280,
   "hoehe": 800,
   "schritte": [
-    { "gehe": "/" },
-    { "warte": 800 },
-    { "bild": "01-startseite" },
-    { "klicke": "#loginBtn" },
-    { "warte": 400 },
-    { "fuelle": "#loginUser", "text": "admin" },
-    { "fuelle": "#loginPass", "text": "Demo-Testwert-12345" },
-    { "bild": "02-anmeldung" },
-    { "klicke": "#loginForm button.primaer" },
-    { "warte": 1500 },
-    { "bild": "03-angemeldet" },
-    { "klicke": "#adminBtn" },
-    { "warte": 800 },
-    { "bild": "05-verwaltung" },
-    { "gehe": "/" },
-    { "groesse": [390, 800] },
-    { "warte": 800 },
-    { "bild": "06-telefon" }
-  ]
+    {
+      "gehe": "/"
+    },
+    {
+      "warte": 800
+    },
+    {
+      "bild": "01-startseite"
+    },
+    {
+      "klicke": "#loginBtn"
+    },
+    {
+      "warte": 400
+    },
+    {
+      "fuelle": "#loginUser",
+      "text": "admin"
+    },
+    {
+      "fuelle": "#loginPass",
+      "text": "Demo-Testwert-12345"
+    },
+    {
+      "bild": "02-anmeldung"
+    },
+    {
+      "klicke": "#loginForm button.primaer"
+    },
+    {
+      "warte": 1500
+    },
+    {
+      "bild": "03-angemeldet"
+    },
+    {
+      "klicke": "#kontoMenue summary"
+    },
+    {
+      "warte": 300
+    },
+    {
+      "klicke": "#adminBtn"
+    },
+    {
+      "warte": 800
+    },
+    {
+      "bild": "05-verwaltung"
+    },
+    {
+      "gehe": "/"
+    },
+    {
+      "groesse": [
+        390,
+        800
+      ]
+    },
+    {
+      "warte": 800
+    },
+    {
+      "bild": "06-telefon"
+    }
+  ],
+  "hinweis": "Die Bilder entstehen aus einer Test-Instanz mit erfundenen Demo-Dateien (Ordner Fotos, Vereinsarchiv, Verträge; mehrere Dateien) und werden mit Firefox/geckodriver aufgenommen: Designs hell, dunkel, sand, moos; Telefonbreite 390-500 px."
 }

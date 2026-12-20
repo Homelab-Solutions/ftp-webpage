@@ -12,7 +12,7 @@
   <header class="kopf">
     <div class="kopf-inhalt">
       <a class="marke" href="#/" aria-label="Zur Startansicht">
-        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M3 6a2 2 0 0 1 2-2h4.2a2 2 0 0 1 1.5.7L12 6h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+        <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path fill="currentColor" d="M3 6a2 2 0 0 1 2-2h4.2a2 2 0 0 1 1.5.7L12 6h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
         <span>Dateien</span>
       </a>
       <div class="kopf-rechts">
@@ -21,14 +21,20 @@
             <option value="auto">Automatisch</option>
             <option value="light">Hell</option>
             <option value="dark">Dunkel</option>
+            <option value="sand">Sand</option>
+            <option value="moos">Moos</option>
           </select>
         </label>
-        <span id="userChip" class="chip" hidden></span>
-        <button id="adminBtn" class="knopf" hidden>Verwaltung</button>
-        <button id="pwBtn" class="knopf" hidden>Passwort</button>
-        <button id="tfaBtn" class="knopf" hidden>2FA</button>
+        <details id="kontoMenue" class="menue" hidden>
+          <summary><span id="userChip" class="chip"></span></summary>
+          <div class="menue-liste">
+            <button id="adminBtn" class="knopf" hidden>Verwaltung</button>
+            <button id="pwBtn" class="knopf" hidden>Passwort ändern</button>
+            <button id="tfaBtn" class="knopf" hidden>2FA</button>
+            <button id="logoutBtn" class="knopf" hidden>Abmelden</button>
+          </div>
+        </details>
         <button id="loginBtn" class="knopf primaer">Anmelden</button>
-        <button id="logoutBtn" class="knopf" hidden>Abmelden</button>
       </div>
     </div>
   </header>
@@ -59,13 +65,14 @@
     <form method="dialog" id="loginForm" class="dlg">
       <h2>Anmelden</h2>
       <p class="klein">Zum Herunterladen brauchst du keine Anmeldung. Hochladen ist nur mit Konto möglich.</p>
+      <p id="erstzugang" class="erstzugang" hidden>Erstzugang: Benutzer <b>admin</b>, Passwort <b>admin</b>. Das Passwort muss gleich nach der Anmeldung geändert werden.</p>
       <label>Benutzername <input id="loginUser" autocomplete="username" required></label>
       <label>Passwort <input id="loginPass" type="password" autocomplete="current-password" required></label>
       <label id="loginCodeBox" hidden>Code aus der Authenticator-App (oder Wiederherstellungscode) <input id="loginCode" autocomplete="one-time-code" inputmode="numeric"></label>
       <p id="loginErr" class="fehler" role="alert" hidden></p>
       <p class="klein" id="regLinkZeile" hidden>Noch kein Konto? <button type="button" class="knopf" id="regOeffnen">Konto beantragen</button></p>
       <details class="klein"><summary>Passwort vergessen?</summary>
-        <p>Diese App versendet keine E-Mails. Ein Administrator kann dein Passwort unter „Benutzer“ neu setzen. Ist das Administrator-Konto betroffen, hilft auf dem Server: <code>docker exec -it &lt;Containername&gt; node lib/passwort-zuruecksetzen.js &lt;Benutzername&gt; "&lt;neues Passwort&gt;"</code> und danach <code>docker restart &lt;Containername&gt;</code>.</p>
+        <p>Diese App versendet keine E-Mails. Ein Administrator kann dein Passwort unter „Verwaltung“ neu setzen. Ist das Administrator-Konto betroffen, hilft auf dem Server: <code>docker exec -it &lt;Containername&gt; node lib/passwort-zuruecksetzen.js &lt;Benutzername&gt; "&lt;neues Passwort&gt;"</code> und danach <code>docker restart &lt;Containername&gt;</code>.</p>
       </details>
       <div class="dlg-aktionen"><button type="button" class="knopf" data-schliessen>Abbrechen</button><button class="knopf primaer">Anmelden</button></div>
     </form>
@@ -77,7 +84,7 @@
       <p class="klein">Der Administrator muss dein Konto freigeben, bevor du dich anmelden kannst. Es gibt keine E-Mail-Benachrichtigung.</p>
       <label>Benutzername <input id="regUser" autocomplete="username" required minlength="3" maxlength="32"></label>
       <label>Passwort (mind. 10 Zeichen) <input id="regPass" type="password" autocomplete="new-password" minlength="10" required></label>
-      <div style="position:absolute;left:-9999px" aria-hidden="true"><label>Website <input id="regWebsite" tabindex="-1" autocomplete="off"></label></div>
+      <div class="falle" aria-hidden="true"><label>Website <input id="regWebsite" tabindex="-1" autocomplete="off"></label></div>
       <p id="regErr" class="fehler" role="alert" hidden></p>
       <p id="regOk" class="klein" role="status" hidden></p>
       <div class="dlg-aktionen"><button type="button" class="knopf" data-schliessen>Schließen</button><button class="knopf primaer">Antrag senden</button></div>
@@ -96,6 +103,7 @@
   <dialog id="pwDlg">
     <form method="dialog" id="pwForm" class="dlg">
       <h2>Passwort ändern</h2>
+      <p id="pwZwang" class="erstzugang" hidden>Das Erstpasswort muss jetzt geändert werden, bevor es weitergeht.</p>
       <label>Bisheriges Passwort <input id="pwOld" type="password" autocomplete="current-password" required></label>
       <label>Neues Passwort (mind. 10 Zeichen) <input id="pwNew" type="password" autocomplete="new-password" minlength="10" required></label>
       <p id="pwErr" class="fehler" role="alert" hidden></p>

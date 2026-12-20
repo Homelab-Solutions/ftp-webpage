@@ -59,10 +59,10 @@
   // ---------- Sitzung ----------
   async function ladeSitzung() {
     const s = await api('/api/session');
-    Object.assign(state, { user: s.user, registration: !!s.registration, require2fa: !!s.require2fa, anon: s.anonymousDownload, maxMb: s.maxUploadMb, maxFiles: s.maxFiles });
+    Object.assign(state, { user: s.user, erstzugang: !!s.erstzugang, registration: !!s.registration, require2fa: !!s.require2fa, anon: s.anonymousDownload, maxMb: s.maxUploadMb, maxFiles: s.maxFiles });
     const u = state.user;
-    $('userChip').hidden = !u;
-    if (u) { $('userChip').textContent = ''; $('userChip').append(el('b', { text: u.username }), ` · ${u.role === 'admin' ? 'Administrator' : 'Benutzer'}`); }
+    $('kontoMenue').hidden = !u;
+    if (u) { $('userChip').textContent = ''; $('userChip').append(el('b', { text: u.username }), ` · ${u.role === 'admin' ? 'Administrator' : 'Benutzer'}`); $('kontoMenue').open = false; }
     $('loginBtn').hidden = !!u; $('logoutBtn').hidden = !u; $('pwBtn').hidden = !u; $('tfaBtn').hidden = !u;
     $('adminBtn').hidden = !(u && u.role === 'admin');
     $('uploadBtn').hidden = !u; $('mkdirBtn').hidden = !u;
@@ -71,6 +71,7 @@
       h.hidden = false;
       h.textContent = state.anon ? 'Du bist nicht angemeldet. Herunterladen ist ohne Anmeldung möglich, Hochladen nur mit Konto.' : 'Bitte anmelden, um die Dateien zu sehen.';
     } else h.hidden = true;
+    if (u && u.mustChange) { oeffnePw(true); return; }
     if (u && state.require2fa && !u.totp) { h.hidden = false; h.textContent = 'Der Administrator verlangt 2FA. Bitte jetzt einrichten (Knopf „2FA“).'; if (!state.tfaGezeigt) { state.tfaGezeigt = true; oeffneTfa(); } }
   }
 
@@ -162,7 +163,7 @@
   function oeffne(dlg) { if (!dlg.open) dlg.showModal(); }
   document.querySelectorAll('dialog [data-schliessen]').forEach(b => b.addEventListener('click', () => b.closest('dialog').close()));
 
-  $('loginBtn').addEventListener('click', () => { $('regLinkZeile').hidden = !state.registration; zeigeFehler('loginErr'); state.ticket = null; $('loginCodeBox').hidden = true; $('loginPass').value = ''; oeffne($('loginDlg')); $('loginUser').focus(); });
+  $('loginBtn').addEventListener('click', () => { $('erstzugang').hidden = !state.erstzugang; $('regLinkZeile').hidden = !state.registration; zeigeFehler('loginErr'); state.ticket = null; $('loginCodeBox').hidden = true; $('loginPass').value = ''; oeffne($('loginDlg')); $('loginUser').focus(); });
   $('loginForm').addEventListener('submit', async e => {
     e.preventDefault(); zeigeFehler('loginErr');
     try {
@@ -192,12 +193,25 @@
     catch (err) { zeigeFehler('mkdirErr', err.message); }
   });
 
-  $('pwBtn').addEventListener('click', () => { zeigeFehler('pwErr'); $('pwOld').value = ''; $('pwNew').value = ''; oeffne($('pwDlg')); $('pwOld').focus(); });
+  function oeffnePw(zwang) {
+    state.zwang = !!zwang; $('pwZwang').hidden = !zwang;
+    $('pwDlg').querySelectorAll('[data-schliessen]').forEach(b => { b.hidden = !!zwang; });
+    zeigeFehler('pwErr'); $('pwOld').value = ''; $('pwNew').value = ''; oeffne($('pwDlg')); $('pwOld').focus();
+  }
+  $('pwBtn').addEventListener('click', () => oeffnePw(false));
+  // Beim Pflicht-Wechsel lässt sich der Dialog nicht mit Esc wegschalten.
+  $('pwDlg').addEventListener('cancel', e => { if (state.zwang) e.preventDefault(); });
   $('pwForm').addEventListener('submit', async e => {
     e.preventDefault();
-    try { await api('/api/password', { method: 'POST', body: { oldPassword: $('pwOld').value, newPassword: $('pwNew').value } }); $('pwDlg').close(); melde('Passwort geändert.'); }
-    catch (err) { zeigeFehler('pwErr', err.message); }
+    try {
+      await api('/api/password', { method: 'POST', body: { oldPassword: $('pwOld').value, newPassword: $('pwNew').value } });
+      state.zwang = false; $('pwDlg').close(); melde('Passwort geändert.');
+      await ladeSitzung(); await ladeListe();
+    } catch (err) { zeigeFehler('pwErr', err.message); }
   });
+  // Konto-Menü: nach einer Auswahl wieder schließen, ebenso bei Klick daneben.
+  $('kontoMenue').addEventListener('click', e => { if (e.target.closest('.menue-liste .knopf')) $('kontoMenue').open = false; });
+  document.addEventListener('click', e => { if (!e.target.closest('#kontoMenue')) $('kontoMenue').open = false; });
 
   // ---------- 2FA ----------
   function tfaAnsicht() {

@@ -1,127 +1,91 @@
-# FTP Webpage - File Browser
-Eine minimalistische Webanwendung zur Anzeige und zum Herunterladen von Dateien aus einem lokalen Verzeichnis.
+# FTP Webpage
+
+Ein schlanker Datei-Manager im Browser für das eigene Netz: Dateien ansehen, herunterladen, hochladen und teilen. Läuft als kleiner Container, braucht keine Datenbank.
 
 ![Startansicht](docs/screenshots/01-startseite.png)
 
-## Features
+## Funktionen
 
-- 🌐 **Anonymes Herunterladen** (abschaltbar), **Hochladen nur mit Konto**
-- 👥 Benutzerverwaltung im Browser (Rollen Administrator und Benutzer, sperren, Passwort setzen)
-- 📁 Ordner-Navigation mit Pfadleiste, Filter, Sortierung nach Name, Größe und Datum
-- ⬆️ Mehrfach-Upload mit Fortschritt und Drag-and-Drop, nie ein stilles Überschreiben (Doppelte werden „Name (1)“)
-- 🔗 Download-Link pro Datei zum Teilen
-- 🎨 Responsives Design, Hell, Dunkel oder Automatisch
-- 🔒 Passwörter mit scrypt, signierte Sitzungs-Cookies, Login-Bremse, CSRF-Schutz, Schutz gegen Pfad-Ausbrüche und Symlinks
+- **Herunterladen ohne Anmeldung** (abschaltbar), **Hochladen nur mit Konto**
+- Ordner-Navigation, Filter, Sortierung nach Name, Größe und Datum, Download-Link pro Datei
+- Mehrfach-Upload mit Fortschritt und Drag-and-Drop; vorhandene Dateien werden nie überschrieben („Name (1)“)
+- Benutzerverwaltung im Browser, Selbstregistrierung (aus, bis der Administrator sie einschaltet; Freigabe durch den Administrator)
+- Zwei-Faktor-Anmeldung (Authenticator-App, QR-Code, Wiederherstellungscodes)
+- Vier Designs (Hell, Dunkel, Sand, Moos) und „Automatisch“, auf dem Telefon bedienbar
 
-## Screenshots
-
-| Ansicht | Beschreibung |
-|---|---|
-| ![Startansicht](docs/screenshots/01-startseite.png) | Startansicht als Administrator: Ordner und Dateien mit Größe und Datum, Hochladen, Neuer Ordner, Laden, Link und Löschen. |
-| ![Ordner im dunklen Design](docs/screenshots/02-ordner-dunkel.png) | Unterordner mit Pfadleiste, nach Größe absteigend sortiert, im dunklen Design. |
-| ![Ohne Anmeldung](docs/screenshots/03-ohne-anmeldung.png) | Ohne Anmeldung: Ansehen und Herunterladen, kein Hochladen und Löschen. |
-| ![Hochladen](docs/screenshots/04-hochladen.png) | Mehrfach-Upload per Drag-and-Drop mit Fortschritt; eine doppelte Datei wird zu „Bauplan_v3 (1).pdf“, ein Benutzer darf nur eigene Uploads löschen. |
-| ![Verwaltung](docs/screenshots/05-verwaltung.png) | Verwaltung: anonymes Herunterladen an/aus, Benutzer anlegen, Rolle ändern, sperren, Passwort setzen, löschen. |
-| ![Telefonansicht](docs/screenshots/06-telefon.png) | Schmale Ansicht auf dem Telefon. |
-
-Alle Bilder zeigen eine Demo-Instanz mit erfundenen Dateien und Benutzernamen.
-
-## Voraussetzungen
-
-Docker mit Docker Compose oder Node.js 20+ (siehe „Verwendung“). Für den Betrieb im Internet einen HTTPS-Reverse-Proxy davorsetzen und `COOKIE_SECURE=true` sowie `TRUST_PROXY=true` setzen.
-
-## Zugang und Benutzer
-
-- **Ohne Anmeldung:** Dateien ansehen und herunterladen. Das lässt sich im Dialog „Verwaltung“ abschalten (oder per `ANONYMOUS_DOWNLOAD=false`).
-- **Benutzer:** zusätzlich hochladen, Ordner anlegen und **eigene** Uploads (und eigene leere Ordner) löschen.
-- **Administrator:** zusätzlich alles löschen, Benutzer anlegen, sperren, löschen, Passwörter setzen und den anonymen Download umschalten. Der letzte aktive Administrator ist vor Löschen und Sperren geschützt.
-- **Erster Start:** Es wird ein Administrator angelegt (`ADMIN_USER`, Standard `admin`). Ohne `ADMIN_PASSWORD` entsteht ein Zufallspasswort in `data/initial-admin-password.txt` (Rechte 600). Nach der ersten Anmeldung Passwort ändern und die Datei löschen.
-- Benutzer und Einstellungen liegen in `data/` (nicht im Repository, nicht im Docker-Image). Dieser Ordner gehört in jedes Backup.
-- Passwörter: mindestens 10 Zeichen, gespeichert als scrypt-Hash. Nach 8 Fehlversuchen je IP und Benutzername gilt 15 Minuten Sperre. Passwortwechsel oder Sperren beendet bestehende Sitzungen.
-
-## Bedienung
-
-1. Seite öffnen (Standard: Port 3003). Ordner anklicken zum Öffnen, Dateiname oder „Laden“ zum Herunterladen, „Link“ kopiert die Download-Adresse.
-2. Oben rechts **Anmelden**. Danach erscheinen **Hochladen** (oder Dateien einfach auf die Seite ziehen) und **Neuer Ordner**.
-3. Oben rechts wechselst du zwischen Automatisch, Hell und Dunkel.
-
-## Daten und Backup
-
-Dateien: `html/files/`. Benutzer, Einstellungen, Besitzerliste und Sitzungsschlüssel: `data/`. Beides sichern.
-
-## Update und Fehlersuche
-
-- Update: neuen Stand des Projektordners einspielen, dann `docker compose up -d`.
-- Seite nicht erreichbar: `docker compose ps` prüfen, Port 3003 muss frei sein (`PORT` anpassbar).
-- Datei erscheint nicht: **Refresh** klicken; versteckte Dateien (Name beginnt mit `.`) werden bewusst ignoriert.
-
-## Struktur
-
-```
-ftp_webpage/
-├── server.js              # Express-App (Routen, Rechte, Header)
-├── lib/auth.js            # Benutzer, scrypt, Sitzungen, Login-Bremse
-├── lib/files.js           # sichere Pfade, Namen, Besitzer
-├── public/                # Oberfläche (index.html, app.js, styles.css, theme.js)
-├── test/api.test.js       # Tests (npm test)
-├── docker-compose.yml
-├── data/                  # entsteht beim Start: Benutzer, Einstellungen
-└── html/files/            # die Dateien
-```
-
-## Verwendung
+## Schnellstart
 
 ```bash
-npm install
-npm start          # http://localhost:3003
-npm test           # 8 Tests mit temporären Ordnern
-docker compose up -d
+docker run -d --name ftp-webpage -p 3003:3003 -v ./daten:/app/data ghcr.io/homelab-solutions/ftp-webpage:latest
 ```
 
-Eine eigene `html/index.html` ersetzt weiterhin die Standardoberfläche (sie muss mit der strengen Content-Security-Policy auskommen: keine Inline-Skripte).
+Dann `http://<Server>:3003` öffnen und mit **admin / admin** anmelden. Das Passwort muss sofort geändert werden, vorher ist nichts anderes möglich. Unraid: Vorlage `templates/ftp-webpage.xml`.
 
-## API (Auszug)
+Ohne Docker: `npm install && npm start` (Node.js 26 oder neuer).
 
-| Methode und Pfad | Zugriff |
-|---|---|
-| `GET /api/files?dir=` , `GET /download/<pfad>` | anonym, solange erlaubt |
-| `POST /api/login`, `/api/logout`, `/api/password` | Anmeldung bzw. angemeldet |
-| `POST /api/upload?dir=` (Feld `files`), `/api/mkdir`, `/api/delete` | angemeldet (Löschen: eigene Dateien oder Administrator) |
-| `GET/POST /api/users`, `PATCH/DELETE /api/users/:name`, `PUT /api/settings` | Administrator |
+## Einstellungen
 
-Schreibende Anfragen brauchen die Kopfzeile `X-Requested-With: ftp-webpage` (CSRF-Schutz).
+| Variable | Standard | Bedeutung |
+|---|---|---|
+| `PORT` | `3003` | Port der Weboberfläche |
+| `ADMIN_USER` | `admin` | Name des ersten Administrators (nur beim allerersten Start) |
+| `ADMIN_PASSWORD` | leer | Leer: Erstzugang admin/admin mit Pflichtwechsel. Gesetzt (mind. 10 Zeichen): gilt ohne Zwang |
+| `ANONYMOUS_DOWNLOAD` | `true` | Download ohne Anmeldung; später in der Verwaltung änderbar |
+| `MAX_UPLOAD_MB` | `500` | Größte Datei beim Upload |
+| `SESSION_DAYS` | `7` | Dauer der Anmeldung |
+| `PUID` / `PGID` | `99` / `100` | Besitzer der Daten (die App läuft nie als root) |
+| `COOKIE_SECURE`, `TRUST_PROXY` | – | Hinter einem HTTPS-Proxy auf `true` setzen |
+
+In der Verwaltung (Menü oben rechts): anonymer Download, 2FA-Pflicht, Selbstregistrierung, Benutzer anlegen, sperren, Passwort setzen, 2FA zurücksetzen.
+
+## Betrieb als Container
+
+- **Daten:** Alles liegt unter `/app/data` (Benutzer, Einstellungen, Sitzungsschlüssel, die Dateien unter `data/files`).
+- **Update:** neues Image ziehen, Container neu erstellen – die Daten bleiben im Volume.
+- **Backup:**
+  ```bash
+  docker exec ftp-webpage node lib/sicherung.js sichern /app/data/sicherung.tar.gz
+  ```
+  Die Datei (nur für den Besitzer lesbar) liegt dann im Datenordner; an einen sicheren Ort kopieren. Alternativ den ganzen Datenordner sichern.
+- **Wiederherstellen** (Container vorher stoppen oder in einem frischen Container mit leerem Datenordner):
+  ```bash
+  docker run --rm -v ./daten:/app/data -v ./sicherung.tar.gz:/tmp/s.tar.gz:ro ghcr.io/homelab-solutions/ftp-webpage node lib/sicherung.js wiederherstellen /tmp/s.tar.gz
+  ```
+  Archive mit Verknüpfungen oder ohne `users.json` werden abgelehnt.
+- **Passwort vergessen:** Diese App versendet keine E-Mails. Ein Administrator setzt das Passwort in der Verwaltung neu. Ist der Administrator betroffen: `docker exec -it ftp-webpage node lib/passwort-zuruecksetzen.js <Benutzer> "<neues Passwort>"` und danach `docker restart ftp-webpage`.
+- **Hinter einem Proxy:** HTTPS davorsetzen, `COOKIE_SECURE=true` und `TRUST_PROXY=true`.
 
 ## Sicherheit
 
-- Uploads nur mit Anmeldung, jede Schreib-API prüft Sitzung und Rolle serverseitig.
-- Downloads werden immer als Anhang mit `nosniff` ausgeliefert, damit hochgeladenes HTML/SVG nie auf dieser Adresse läuft. Der Dateiordner wird nicht als statischer Inhalt veröffentlicht.
-- Pfade: kein `..`, keine versteckten Dateien, keine Symlinks; Dateinamen werden bereinigt, vorhandene Dateien werden nie überschrieben.
-- Content-Security-Policy ohne Inline-Skripte, Cookie `HttpOnly` und `SameSite=Strict`.
-- Bekannte Grenzen: keine Speicherplatz-Quote, keine Virenprüfung, Login-Bremse nur im Arbeitsspeicher (nach Neustart zurückgesetzt).
+- Passwörter mit scrypt, Sitzungen als signierte Cookies (`HttpOnly`, `SameSite=Strict`), Anmeldebremse je Benutzer und je IP
+- Alle schreibenden Aufrufe prüfen Sitzung und Rolle auf dem Server; CSRF-Schutz über Ursprung und Kopfzeile
+- Downloads immer als Anhang mit `nosniff`; keine `..`-Pfade, keine versteckten Dateien, keine Symlinks
+- Strenge Content-Security-Policy ohne Inline-Skripte, `X-Frame-Options: DENY`
+- Grenzen: keine Speicherplatz-Quote, keine Virenprüfung, Anmeldebremse nur im Arbeitsspeicher
 
-## Download
+## Bilder
 
-Über **Code → Download ZIP** oder unter **Releases** auf GitHub.
+| | |
+|---|---|
+| ![Dunkel](docs/screenshots/04-dunkel.png) | ![Ordner](docs/screenshots/02-ordner-dunkel.png) |
+| ![Sand](docs/screenshots/07-sand.png) | ![Moos](docs/screenshots/08-moos.png) |
+| ![Anmeldung](docs/screenshots/03-anmeldung.png) | ![Verwaltung](docs/screenshots/05-verwaltung.png) |
+| ![Telefon](docs/screenshots/06-telefon.png) | ![Ohne Anmeldung](docs/screenshots/09-ohne-anmeldung.png) |
 
-## Lizenz
+Alle Bilder zeigen eine Test-Instanz mit erfundenen Dateien.
 
-MIT-Lizenz, siehe die Datei `LICENSE` im Projekt.
+## Entwicklung
+
+```bash
+npm test    # Tests mit temporären Ordnern
+```
+
+Eine eigene `html/index.html` ersetzt die Standardoberfläche (sie muss mit der strengen Content-Security-Policy auskommen).
+
+## Lizenz und Support
+
+MIT, siehe `LICENSE`. Support: info@mildenberger.ms
 
 ---
 
-## English summary
-
-FTP Webpage is a lightweight browser file manager (Node.js/Express, no database). Anyone can browse and download files (switchable); uploading, creating folders and deleting require a login. Admins manage users in the browser. Start with `docker compose up -d` (port 3003); the first admin password is written to `data/initial-admin-password.txt` unless `ADMIN_PASSWORD` is set.
-
-## Container-Image und Unraid
-
-Image: `ghcr.io/homelab-solutions/ftp-webpage`, Daten unter `/app/data`, Unraid-Vorlage: `templates/ftp-webpage.xml`.
-Ohne `ADMIN_PASSWORD` steht das zufällige Startpasswort in einer Datei im Datenordner.
-
-## Support
-
-E-Mail: info@mildenberger.ms
-
-## Zwei-Faktor-Anmeldung (2FA)
-
-Jedes Konto kann 2FA mit einer Authenticator-App (TOTP, z. B. Aegis, Google oder Microsoft Authenticator) einschalten: in den Einstellungen bzw. im Konto „2FA einrichten“, QR-Code scannen, Code bestätigen. Dabei werden einmalig acht Wiederherstellungscodes angezeigt (jeder gilt einmal, bitte notieren). Verliert jemand Telefon und Wiederherstellungscodes, setzt der Administrator 2FA in der Benutzerverwaltung zurück.
+**English:** FTP Webpage is a lightweight browser file manager (Node.js/Express, no database). Anyone can download (switchable); uploading needs a login. Start the container, open port 3003 and sign in with `admin` / `admin` – you must change the password right away. Back up with `node lib/sicherung.js sichern <file>` inside the container.
