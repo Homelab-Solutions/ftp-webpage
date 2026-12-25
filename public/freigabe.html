@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
+  <title>Freigabe</title>
+  <link rel="stylesheet" href="/assets/styles.css">
+  <script src="/assets/theme.js"></script>
+</head>
+<body>
+  <header class="kopf">
+    <div class="kopf-inhalt">
+      <span class="marke"><span>Freigabe</span></span>
+    </div>
+  </header>
+  <main class="seite">
+    <div id="meldung" class="meldung" role="alert" aria-live="assertive" hidden></div>
+
+    <section class="karte" id="sperrkarte" hidden>
+      <h1>Nicht verfügbar</h1>
+      <p>Diese Freigabe ist nicht (mehr) verfügbar. Bitte beim Absender nachfragen.</p>
+    </section>
+
+    <section class="karte" id="pwkarte" hidden>
+      <h1 id="pwTitel">Passwort eingeben</h1>
+      <p class="klein" id="pwInfo"></p>
+      <form id="pwForm" class="dlg">
+        <label>Passwort <input id="pwFeld" type="password" autocomplete="off" required maxlength="200"></label>
+        <p id="pwFehler" class="fehler" role="alert" hidden></p>
+        <div class="dlg-aktionen"><button class="knopf primaer">Öffnen</button></div>
+      </form>
+    </section>
+
+    <section class="karte" id="inhaltkarte" hidden>
+      <h1 id="inhaltTitel"></h1>
+      <p class="klein" id="inhaltInfo"></p>
+      <nav id="frgKrumen" class="krumen" aria-label="Ordnerpfad"></nav>
+      <div id="downloadBereich" hidden>
+        <div id="frgListe" class="liste" aria-live="polite"></div>
+      </div>
+      <div id="uploadBereich" class="dlg" hidden>
+        <h2>Hochladen</h2>
+        <p class="klein">Dateien landen im Ordner der Freigabe. Du kannst sie danach nicht mehr einsehen oder löschen.</p>
+        <label>Dateien auswählen <input id="upFeld" type="file" multiple></label>
+        <p id="upFehler" class="fehler" role="alert" hidden></p>
+        <div class="dlg-aktionen"><button id="upKnopf" class="knopf primaer">Hochladen</button></div>
+        <p id="upOk" class="klein" role="status" hidden></p>
+      </div>
+    </section>
+  </main>
+  <script src="/assets/freigabe.js"></script>
+</body>
+</html>

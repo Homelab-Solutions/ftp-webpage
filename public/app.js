@@ -65,7 +65,7 @@
     if (u) { $('userChip').textContent = ''; $('userChip').append(el('b', { text: u.username }), ` · ${u.role === 'admin' ? 'Administrator' : 'Benutzer'}`); $('kontoMenue').open = false; }
     $('loginBtn').hidden = !!u; $('logoutBtn').hidden = !u; $('pwBtn').hidden = !u; $('tfaBtn').hidden = !u;
     $('adminBtn').hidden = !(u && u.role === 'admin');
-    $('uploadBtn').hidden = !u; $('mkdirBtn').hidden = !u;
+    $('uploadBtn').hidden = !u; $('mkdirBtn').hidden = !u; $('freigabeBtn').hidden = !u;
     const h = $('hinweis');
     if (!u) {
       h.hidden = false;
@@ -73,6 +73,7 @@
     } else h.hidden = true;
     if (u && u.mustChange) { oeffnePw(true); return; }
     if (u && state.require2fa && !u.totp) { h.hidden = false; h.textContent = 'Der Administrator verlangt 2FA. Bitte jetzt einrichten (Knopf „2FA“).'; if (!state.tfaGezeigt) { state.tfaGezeigt = true; oeffneTfa(); } }
+    else if (u && !u.totp) { h.hidden = false; h.textContent = 'Zwei-Faktor-Anmeldung ist noch nicht eingerichtet. Ohne sie genügt ein gestohlenes oder erratenes Passwort für den Zugriff auf deine Daten. Die Verantwortung für den Schutz der Daten liegt bei dir als Betreiber bzw. Nutzer. Einrichten über den Knopf „2FA“.'; }
   }
 
   // ---------- Liste ----------
@@ -120,6 +121,7 @@
           el('a', { class: 'knopf klein', href: downloadUrl(it.path), download: it.name, 'aria-label': `${it.name} herunterladen`, text: 'Laden' }),
           el('button', { class: 'knopf klein', type: 'button', 'aria-label': `Link zu ${it.name} kopieren`, onclick: () => kopiereLink(it), text: 'Link' }));
       }
+      if (state.user) aktionen.append(el('button', { class: 'knopf klein', type: 'button', 'aria-label': `${it.name} freigeben`, onclick: () => oeffneFreigabe(it.path, it.name), text: 'Teilen' }));
       if (darfLoeschen(it)) aktionen.append(el('button', { class: 'knopf klein gefahr', type: 'button', 'aria-label': `${it.name} löschen`, onclick: () => loesche(it), text: 'Löschen' }));
       const metaText = isDir ? fmtDate(it.mtime) : `${fmtSize(it.size)} · ${fmtDate(it.mtime)}`;
       box.append(el('div', { class: 'zeile' },
@@ -186,6 +188,54 @@
   });
   $('logoutBtn').addEventListener('click', async () => { await api('/api/logout', { method: 'POST' }).catch(() => {}); await ladeSitzung(); await ladeListe(); melde('Abgemeldet.'); });
 
+  // ---------- Private Freigaben ----------
+  function oeffneFreigabe(pfad, name) {
+    if (!pfad) { melde('Bitte zuerst einen Unterordner öffnen oder eine Datei teilen.', 'fehler'); return; }
+    zeigeFehler('frgErr'); $('frgErgebnis').hidden = true; $('freigabeForm').hidden = false;
+    $('frgPfad').value = name ? `${pfad}` : pfad; $('frgPass').value = '';
+    $('frgModus').value = 'download'; $('frgTage').value = '7';
+    const istDatei = state.items.some(i => i.path === pfad && i.type === 'file');
+    $('frgModus').disabled = istDatei;
+    if (istDatei) $('frgModus').value = 'download';
+    oeffne($('freigabeDlg'));
+    ladeFreigaben();
+  }
+  function frgKopie(feld, text) { navigator.clipboard.writeText(text).then(() => melde('Kopiert.'), () => window.prompt('Kopieren:', text)); }
+  async function ladeFreigaben() {
+    const box = $('frgListe'); box.textContent = '';
+    try {
+      const { freigaben } = await api('/api/freigaben');
+      if (!freigaben.length) { box.append(el('p', { class: 'klein', text: 'Noch keine Freigaben.' })); return; }
+      for (const f of freigaben) {
+        const status = f.status === 'aktiv' ? (Date.now() < f.ablauf ? 'aktiv' : 'abgelaufen') : f.status === 'gesperrt' ? 'nach Fehlversuchen gesperrt' : 'widerrufen';
+        const modus = { download: 'Herunterladen', upload: 'Hochladen', both: 'Herunterladen und Hochladen' }[f.modus] || f.modus;
+        const aktionen = el('div', { class: 'zeilen-aktionen' });
+        if (f.link) aktionen.append(el('button', { class: 'knopf klein', type: 'button', text: 'Link kopieren', onclick: () => frgKopie(null, new URL(f.link, location.origin).href) }));
+        if (f.status === 'aktiv') aktionen.append(el('button', { class: 'knopf klein gefahr', type: 'button', text: 'Widerrufen', onclick: async () => {
+          if (!window.confirm(`Freigabe „${f.name}“ widerrufen? Der Link funktioniert danach nicht mehr.`)) return;
+          try { await api(`/api/freigaben/${encodeURIComponent(f.id)}`, { method: 'DELETE' }); melde('Freigabe widerrufen.'); ladeFreigaben(); } catch (err) { melde(err.message, 'fehler'); }
+        } }));
+        box.append(el('div', { class: 'zeile' },
+          el('div', { class: 'name', text: `${f.name} · ${modus}` }),
+          el('span', { class: 'meta', text: `${status} · bis ${new Date(f.ablauf).toLocaleDateString('de-DE')}${f.besitzer && state.user && f.besitzer !== state.user.username ? ` · von ${f.besitzer}` : ''}` }),
+          el('span'), el('span'), aktionen));
+      }
+    } catch (err) { zeigeFehler('frgErr', err.message); }
+  }
+  $('freigabeBtn').addEventListener('click', () => oeffneFreigabe(state.dir, state.dir.split('/').pop()));
+  $('freigabeForm').addEventListener('submit', async e => {
+    e.preventDefault(); zeigeFehler('frgErr');
+    try {
+      const pfad = $('frgPfad').value;
+      const d = await api('/api/freigaben', { method: 'POST', body: { pfad, modus: $('frgModus').value, tage: Number($('frgTage').value), passwort: $('frgPass').value } });
+      $('frgLink').value = new URL(d.link, location.origin).href;
+      $('frgPwAnzeige').value = d.passwort;
+      $('frgLinkKopie').onclick = () => frgKopie(null, $('frgLink').value);
+      $('frgPwKopie').onclick = () => frgKopie(null, $('frgPwAnzeige').value);
+      $('frgErgebnis').hidden = false;
+      ladeFreigaben();
+    } catch (err) { zeigeFehler('frgErr', err.message); }
+  });
   $('mkdirBtn').addEventListener('click', () => { zeigeFehler('mkdirErr'); $('mkdirName').value = ''; oeffne($('mkdirDlg')); $('mkdirName').focus(); });
   $('mkdirForm').addEventListener('submit', async e => {
     e.preventDefault();

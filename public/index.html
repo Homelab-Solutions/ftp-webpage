@@ -50,6 +50,7 @@
           <input id="suche" type="search" placeholder="Filtern …" aria-label="In diesem Ordner filtern" autocomplete="off">
           <button id="uploadBtn" class="knopf primaer" hidden>Hochladen</button>
           <button id="mkdirBtn" class="knopf" hidden>Neuer Ordner</button>
+          <button id="freigabeBtn" class="knopf" hidden>Freigaben</button>
           <button id="refreshBtn" class="knopf" title="Neu laden">Aktualisieren</button>
         </div>
       </div>
@@ -89,6 +90,36 @@
       <p id="regOk" class="klein" role="status" hidden></p>
       <div class="dlg-aktionen"><button type="button" class="knopf" data-schliessen>Schließen</button><button class="knopf primaer">Antrag senden</button></div>
     </form>
+  </dialog>
+
+  <dialog id="freigabeDlg" class="breit">
+    <div class="dlg">
+      <h2>Private Freigabe</h2>
+      <p class="klein">Teile einen Ordner oder eine Datei über einen Link mit Passwort. Der Empfänger braucht kein Konto. Gültigkeit und Widerruf bestimmst du hier.</p>
+      <form id="freigabeForm" class="dlg">
+        <label>Ordner oder Datei <input id="frgPfad" readonly required></label>
+        <label>Erlaubt
+          <select id="frgModus">
+            <option value="download">Nur herunterladen</option>
+            <option value="upload">Nur hochladen</option>
+            <option value="both">Herunterladen und hochladen</option>
+          </select>
+        </label>
+        <label>Gültig für
+          <select id="frgTage"><option value="1">1 Tag</option><option value="7" selected>7 Tage</option><option value="30">30 Tage</option></select>
+        </label>
+        <label>Passwort (leer = automatisch erzeugen, mind. 8 Zeichen) <input id="frgPass" type="text" autocomplete="off" maxlength="200"></label>
+        <p id="frgErr" class="fehler" role="alert" hidden></p>
+        <div class="dlg-aktionen"><button type="button" class="knopf" data-schliessen>Schließen</button><button class="knopf primaer">Freigabe erstellen</button></div>
+      </form>
+      <div id="frgErgebnis" class="dlg" hidden>
+        <p role="status"><strong>Freigabe erstellt.</strong> Passwort wird nur jetzt angezeigt – notiere es oder schicke es getrennt vom Link.</p>
+        <label>Link <span class="zeile-eingabe"><input id="frgLink" readonly><button type="button" class="knopf" id="frgLinkKopie">Kopieren</button></span></label>
+        <label>Passwort <span class="zeile-eingabe"><input id="frgPwAnzeige" readonly><button type="button" class="knopf" id="frgPwKopie">Kopieren</button></span></label>
+      </div>
+      <h3>Bestehende Freigaben</h3>
+      <div id="frgListe" class="frg-liste"></div>
+    </div>
   </dialog>
 
   <dialog id="mkdirDlg">
@@ -137,6 +168,7 @@
   <dialog id="adminDlg" class="breit">
     <div class="dlg">
       <h2>Verwaltung</h2>
+      <p><a class="knopf" href="/admin/export-alles">Alles exportieren (verschlüsselt) und Schlüssel</a></p>
       <label class="schalter"><input type="checkbox" id="anonToggle"> <span>Anonymes Herunterladen erlauben <small>(Hochladen ist immer nur mit Anmeldung möglich)</small></span></label>
       <label class="schalter"><input type="checkbox" id="tfaPflicht"> <span>2FA für alle verlangen <small>(wer noch keine hat, muss sie bei der nächsten Anmeldung einrichten)</small></span></label>
       <label class="schalter"><input type="checkbox" id="regToggle"> <span>Selbstregistrierung erlauben <small>(Anträge erscheinen unten als „wartet auf Freigabe“; Freigabe = „Entsperren“)</small></span></label>
