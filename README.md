@@ -2,11 +2,12 @@
 
 Ein schlanker Datei-Manager im Browser für das eigene Netz: Dateien ansehen, herunterladen, hochladen und teilen. Läuft als kleiner Container, braucht keine Datenbank.
 
-![Startansicht](docs/screenshots/01-startseite.png)
-
+![Dateien](docs/screenshots/titelbild-ftp_webpage.png)
 ## Funktionen
 
-- **Herunterladen ohne Anmeldung** (abschaltbar), **Hochladen nur mit Konto**
+- **Private Freigaben:** ein Ordner oder eine Datei per Link **und Passwort** teilen – nur herunterladen, nur hochladen oder beides; Gültigkeit 1, 7 oder 30 Tage; jederzeit widerrufbar. Der Empfänger braucht kein Konto.
+- Standard: **ohne Anmeldung ist nichts sichtbar** (anonymer Zugriff ist abschaltbar und ist standardmäßig aus)
+- Hochladen im Konto nur mit Anmeldung
 - Ordner-Navigation, Filter, Sortierung nach Name, Größe und Datum, Download-Link pro Datei
 - Mehrfach-Upload mit Fortschritt und Drag-and-Drop; vorhandene Dateien werden nie überschrieben („Name (1)“)
 - Benutzerverwaltung im Browser, Selbstregistrierung (aus, bis der Administrator sie einschaltet; Freigabe durch den Administrator)
@@ -30,7 +31,7 @@ Ohne Docker: `npm install && npm start` (Node.js 26 oder neuer).
 | `PORT` | `3003` | Port der Weboberfläche |
 | `ADMIN_USER` | `admin` | Name des ersten Administrators (nur beim allerersten Start) |
 | `ADMIN_PASSWORD` | leer | Leer: Erstzugang admin/admin mit Pflichtwechsel. Gesetzt (mind. 10 Zeichen): gilt ohne Zwang |
-| `ANONYMOUS_DOWNLOAD` | `true` | Download ohne Anmeldung; später in der Verwaltung änderbar |
+| `ANONYMOUS_DOWNLOAD` | `false` | Download und Liste ohne Anmeldung (nur `true` schaltet es ein); in der Verwaltung änderbar |
 | `MAX_UPLOAD_MB` | `500` | Größte Datei beim Upload |
 | `SESSION_DAYS` | `7` | Dauer der Anmeldung |
 | `PUID` / `PGID` | `99` / `100` | Besitzer der Daten (die App läuft nie als root) |
@@ -61,7 +62,9 @@ In der Verwaltung (Menü oben rechts): anonymer Download, 2FA-Pflicht, Selbstreg
 - Alle schreibenden Aufrufe prüfen Sitzung und Rolle auf dem Server; CSRF-Schutz über Ursprung und Kopfzeile
 - Downloads immer als Anhang mit `nosniff`; keine `..`-Pfade, keine versteckten Dateien, keine Symlinks
 - Strenge Content-Security-Policy ohne Inline-Skripte, `X-Frame-Options: DENY`
-- Grenzen: keine Speicherplatz-Quote, keine Virenprüfung, Anmeldebremse nur im Arbeitsspeicher
+- Private Freigaben: Link mit 256 Bit Zufall (nur verschlüsselt gespeichert), Passwort nur als scrypt-Hash; Zugriff nur mit Freischaltcookie je Freigabe (`HttpOnly`, `SameSite=Strict`); Pfadprüfung innerhalb der Freigabe, Symlinks blockiert
+- Sperre: 5 Fehlversuche je Freigabe → 15 min gesperrt; 15 Fehlversuche ohne Erfolg → Freigabe wird automatisch widerrufen; 40 Fehlversuche je Adresse je Stunde → Adresse gesperrt. Versuche werden vor der Prüfung gezählt, gleichzeitige Anfragen umgehen die Sperre nicht
+- Grenzen: keine Speicherplatz-Quote, keine Virenprüfung, Anmeldebremse und Freigabe-Sperren nur im Arbeitsspeicher bzw. in `freigaben.json` (verschlüsselt). Hinter einem Proxy `TRUST_PROXY` setzen, sonst zählt die Adresse des Proxys für alle
 
 ## Bilder
 

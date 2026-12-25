@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.6.0 - 2026-12-25
+
+- Neu: **Private Freigaben**: Ordner oder Datei über Link und Passwort teilen (nur herunterladen, nur hochladen oder beides; 1, 7 oder 30 Tage; Widerruf jederzeit). Der Empfänger braucht kein Konto. Verwaltung über „Freigaben“ bzw. „Teilen“ je Zeile.
+- Geändert: anonymer Zugriff (Liste und Download ohne Anmeldung) ist **standardmäßig aus**; `ANONYMOUS_DOWNLOAD=true` schaltet ihn ein. Bestehende Installationen mit `ANONYMOUS_DOWNLOAD=true` bleiben unverändert.
+- Sperren: 5 Fehlversuche je Freigabe → 15 min gesperrt; 15 Fehlversuche ohne Erfolg → Freigabe automatisch widerrufen; 40 Fehlversuche je Adresse und Stunde → Adresse gesperrt. Versuche werden vor der Passwortprüfung gezählt, gleichzeitige Anfragen umgehen die Sperre nicht.
+- Fehlerbehebung: `TRUST_PROXY=false` ließ den Start scheitern (siehe 1.5.1).
+- Tests: 20 neue Tests für Freigaben (Passwort, Sperre, Pfadgrenzen, Modi, Cookie-Trennung, Widerruf, Ablauf, Verschlüsselung der Links und Passwörter).
+
+## 1.5.1 - 2026-12-25
+
+- Fehlerbehebung: Steht `TRUST_PROXY=false` in der `.env` (so liefert es die `.env.example`), scheiterte der Start mit „invalid IP address: false“ und der Container startete in einer Neustart-Schleife. `false`, `0`, `no`, `off` und leer bedeuten jetzt „kein Proxy-Vertrauen“.
+
+## 1.5.0 - 2026-12-25
+- Neu: **Ruhe-Verschlüsselung** (AES-256-GCM): hochgeladene Dateien, Benutzerliste, Einstellungen und Besitzer-Merkliste liegen verschlüsselt auf der Platte; Schlüssel unter `data/.data-key` oder per `DATA_KEY`. Bestand wird beim Start einmalig verschlüsselt. Hinweis: Wer die Sicherung samt `.data-key` hat, kann lesen – Schlüssel getrennt aufbewahren (`DATA_KEY`).
+- Neu: **Alles exportieren (verschlüsselt)** (Verwaltung → Link): Einrichtung von Entschlüsselungsschlüssel und 12 Wiederherstellungs-Wörtern, ZIP mit AES-256 mit allen Dateien im Original, Benutzerliste (ohne Prüfwerte) und Einstellungen; 2FA-Code wenn aktiv; Fehlversuche begrenzt.
+- Neu: dauerhafter Hinweis, solange die 2FA nicht eingerichtet ist.
+- Offen: Dateien liegen unverschlüsselt auf dem Datenträger.
+
 ## 1.4.0 - 2026-12-19
 
 - Erstzugang `admin`/`admin`, wenn kein `ADMIN_PASSWORD` gesetzt ist: Der Passwortwechsel wird beim ersten Login serverseitig erzwungen (bis dahin ist alles außer Sitzung, Abmelden und Passwortwechsel gesperrt); die Anmeldeseite weist darauf hin, solange der Erstzugang gilt. Die Datei `initial-admin-password.txt` entfällt.

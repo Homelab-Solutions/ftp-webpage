@@ -7,6 +7,10 @@ const { createAuth } = require('./lib/auth');
 const { createFiles } = require('./lib/files');
 const QRCode = require('qrcode');
 const { createStatisch } = require('./lib/statisch');
+const ev = require('./lib/export-verschluesselung');
+const ruhe = require('./lib/ruhe-verschluesselung');
+const { registriere } = require('./lib/export-routen');
+const { installiere: installiereFreigaben } = require('./lib/freigaben-routen');
 
 const MAX_UPLOAD_MB = Number(process.env.MAX_UPLOAD_MB) > 0 ? Number(process.env.MAX_UPLOAD_MB) : 500;
 const MAX_FILES = 20;
@@ -24,13 +28,19 @@ async function createApp(opts = {}) {
 
   // --- Einstellungen (nur: anonymer Download an/aus) ---
   const settingsFile = path.join(dataDir, 'settings.json');
-  let settings = { anonymousDownload: process.env.ANONYMOUS_DOWNLOAD !== 'false', require2fa: false, registration: false };
-  try { if (fs.existsSync(settingsFile)) Object.assign(settings, JSON.parse(fs.readFileSync(settingsFile, 'utf8'))); } catch { /* Standard */ }
-  const saveSettings = () => fs.writeFileSync(settingsFile, JSON.stringify(settings), { mode: 0o600 });
+  // Standard: aus. Ohne Anmeldung sind nur Freigaben (Link + Passwort) erreichbar.
+  let settings = { anonymousDownload: process.env.ANONYMOUS_DOWNLOAD === 'true', require2fa: false, registration: false };
+  const datenKey = ev.datenschluessel(dataDir);
+  try { Object.assign(settings, ruhe.leseJson(settingsFile, datenKey, {})); } catch { /* Standard */ }
+  const saveSettings = () => ruhe.schreibeJson(settingsFile, settings, datenKey);
 
   const app = express();
   app.disable('x-powered-by');
-  if (process.env.TRUST_PROXY) app.set('trust proxy', process.env.TRUST_PROXY === 'true' ? 1 : process.env.TRUST_PROXY);
+  // "false"/"0"/leer = kein Proxy-Vertrauen. Ohne diese Prüfung übergibt Express den Text "false" als IP-Liste und der Start scheitert.
+  const trustProxy = (process.env.TRUST_PROXY || '').trim().toLowerCase();
+  if (trustProxy && !['false', '0', 'no', 'off'].includes(trustProxy)) {
+    app.set('trust proxy', trustProxy === 'true' ? 1 : process.env.TRUST_PROXY.trim());
+  }
 
   app.use((req, res, next) => {
     res.set({
@@ -55,6 +65,7 @@ async function createApp(opts = {}) {
       try { host = new URL(origin).host; } catch { host = ''; }
       if (host !== req.headers.host) return res.status(403).json({ error: 'Ursprung nicht erlaubt.' });
     }
+    if (req.path.startsWith('/admin/export-alles') && origin) return next(); // Formularseiten: Ursprung ist geprüft
     if (req.headers['x-requested-with'] !== 'ftp-webpage') return res.status(403).json({ error: 'Anfrage nicht erlaubt.' });
     next();
   });
@@ -168,26 +179,34 @@ async function createApp(opts = {}) {
       const { full } = store.resolve(req.params[0]);
       if (!fs.statSync(full).isFile()) return res.status(404).json({ error: 'Nicht gefunden.' });
       res.set('X-Content-Type-Options', 'nosniff');
-      res.download(full, path.basename(full), { dotfiles: 'deny' }, err => {
-        if (err && !res.headersSent) fail(res, err);
-      });
+      // Dateien liegen verschlüsselt auf der Platte (AFENC2) und werden hier entschlüsselt ausgeliefert.
+      res.attachment(path.basename(full));
+      res.set('Content-Length', String(ruhe.groesseKlar(full)));
+      const strom = ruhe.oeffneLesestrom(full, datenKey);
+      strom.on('error', () => res.destroy());
+      strom.pipe(res);
     } catch (err) { fail(res, err); }
   });
 
+  // Eigene Speicherung: der Upload wird beim Schreiben verschlüsselt, es entsteht keine Klartextdatei.
+  const verschluesselndeAblage = {
+    _handleFile(req, file, cb) {
+      let full, name;
+      try {
+        ({ full } = store.resolve(req.query.dir));
+        if (!fs.statSync(full).isDirectory()) throw Object.assign(new Error('Zielordner ungültig.'), { status: 400 });
+        name = store.uniqueName(full, store.cleanName(file.originalname));
+      } catch (err) { return cb(err); }
+      const ziel = path.join(full, name);
+      let groesse = 0;
+      file.stream.on('data', (c) => { groesse += c.length; });
+      ruhe.schreibeVerschluesselt(file.stream, ziel, datenKey)
+        .then(() => cb(null, { destination: full, filename: name, path: ziel, size: groesse }), cb);
+    },
+    _removeFile(req, file, cb) { fs.unlink(file.path, () => cb(null)); },
+  };
   const upload = multer({
-    storage: multer.diskStorage({
-      destination(req, file, cb) {
-        try {
-          const { full } = store.resolve(req.query.dir);
-          if (!fs.statSync(full).isDirectory()) throw Object.assign(new Error('Zielordner ungültig.'), { status: 400 });
-          cb(null, full);
-        } catch (err) { cb(err); }
-      },
-      filename(req, file, cb) {
-        const { full } = store.resolve(req.query.dir);
-        cb(null, store.uniqueName(full, store.cleanName(file.originalname)));
-      },
-    }),
+    storage: verschluesselndeAblage,
     limits: { fileSize: MAX_UPLOAD_MB * 1024 * 1024, files: MAX_FILES },
   });
 
@@ -229,6 +248,9 @@ async function createApp(opts = {}) {
       res.json({ ok: true });
     } catch (err) { fail(res, err); }
   });
+
+  // --- Private Freigaben (Link + Passwort, je Ordner oder Datei) ---
+  installiereFreigaben(app, { store, datenKey, dataDir, quiet, needLogin, fail, maxUploadMb: MAX_UPLOAD_MB, maxFiles: MAX_FILES, publicDir: path.join(baseDir, 'public') });
 
   // --- Verwaltung (Administrator) ---
   app.get('/api/users', needAdmin, (req, res) => res.json({ users: auth.listUsers() }));
@@ -272,6 +294,36 @@ async function createApp(opts = {}) {
 
   // --- Oberfläche ---
   const statisch = createStatisch(path.join(baseDir, 'public'));
+
+  // --- Export, Schlüssel (Standard AppFactory 3.19): eigene Formularseiten unter /admin/export-alles ---
+  const schluesselDatei = path.join(dataDir, 'export-schluessel.json');
+  async function* exportEintraege() {
+    yield { name: 'LIESMICH.txt', daten: `Dateien-Webseite – vollständiger Export (${new Date().toISOString().slice(0, 10)})\n\ndateien/  alle Dateien im Original (Ordnerstruktur wie in der Anwendung)\nkonten/   Benutzer (Name, Rolle, Status, ob 2FA aktiv; ohne Passwort-Prüfwerte und 2FA-Geheimnisse)\neinstellungen.json  Einstellungen\n\nDie ZIP-Datei ist mit AES-256 verschlüsselt (Passwort = Entschlüsselungsschlüssel). Öffnen mit 7-Zip, WinZip, Keka oder The Unarchiver.\nSind Schlüssel und 12 Wiederherstellungs-Wörter verloren, lässt sich diese Datei nicht mehr öffnen.\n` };
+    yield* ev.tabellenEintraege('konten', 'benutzer', auth.listUsers());
+    yield { name: 'einstellungen.json', daten: JSON.stringify(settings, null, 2) };
+    const stapel = [''];
+    while (stapel.length) {
+      const rel = stapel.pop();
+      let r; try { r = store.list(rel); } catch { continue; }
+      for (const it of r.items) {
+        if (it.type === 'directory') { stapel.push(it.path); continue; }
+        let voll; try { voll = store.resolve(it.path).full; } catch { continue; }
+        yield { name: 'dateien/' + it.path, daten: () => ruhe.oeffneLesestrom(voll, datenKey) };
+      }
+    }
+  }
+  const exportRouter = express.Router();
+  registriere({
+    app: exportRouter, express, requireAdmin: (req, res, next) => (req.user && req.user.role === 'admin' ? next() : res.status(req.user ? 403 : 401).type('text').send('Nur für Administratoren (bitte anmelden).')),
+    appName: 'Dateien', version: '', basis: '/admin/export-alles', zurueck: '/',
+    lade: () => { try { return JSON.parse(fs.readFileSync(schluesselDatei, 'utf8')); } catch { return null; } },
+    speichere: (d) => fs.writeFileSync(schluesselDatei, JSON.stringify(d), { mode: 0o600 }),
+    benutzer: (req) => req.user.username, hat2fa: (req) => !!req.user.ton,
+    pruefe2fa: (req, code) => auth.pruefeZweitfaktor(req.user, code),
+    eintraege: () => exportEintraege(),
+    audit: (req, aktion, ok) => quiet.log('[audit] ' + aktion + ' ' + req.user.username + (ok ? '' : ' (abgelehnt)')),
+  });
+  app.use(exportRouter);
   app.use('/assets', statisch.assets);
   app.get('/', (req, res) => {
     // Eine eigene html/index.html (ältere Installationen) hat weiter Vorrang.
@@ -284,6 +336,17 @@ async function createApp(opts = {}) {
     if (err.type === 'entity.parse.failed') return res.status(400).json({ error: 'Ungültige Anfrage.' });
     fail(res, err);
   });
+  // Bestand verschlüsseln (einmalig, wiederholbar): JSON-Dateien und hochgeladene Dateien.
+  for (const f of ['users.json', 'meta.json', 'settings.json']) {
+    const p = path.join(dataDir, f);
+    try {
+      if (fs.existsSync(p) && !ev.istRuheVerschluesselt(fs.readFileSync(p))) ruhe.schreibeJson(p, ruhe.leseJson(p, datenKey, {}), datenKey);
+    } catch (err) { quiet.error('[verschlüsselung]', f, err.message); }
+  }
+  try {
+    const n = await ruhe.verschluesselOrdner(store.root, datenKey, (p) => !p.endsWith('.tmp'));
+    if (n) quiet.log(`[verschlüsselung] ${n} vorhandene Datei(en) verschlüsselt.`);
+  } catch (err) { quiet.error('[verschlüsselung] Dateien:', err.message); }
   return app;
 }
 
