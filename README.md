@@ -62,7 +62,7 @@ In der Verwaltung (Menü oben rechts): anonymer Download, 2FA-Pflicht, Selbstreg
 - Alle schreibenden Aufrufe prüfen Sitzung und Rolle auf dem Server; CSRF-Schutz über Ursprung und Kopfzeile
 - Downloads immer als Anhang mit `nosniff`; keine `..`-Pfade, keine versteckten Dateien, keine Symlinks
 - Strenge Content-Security-Policy ohne Inline-Skripte, `X-Frame-Options: DENY`
-- Private Freigaben: Link mit 256 Bit Zufall (nur verschlüsselt gespeichert), Passwort nur als scrypt-Hash; Zugriff nur mit Freischaltcookie je Freigabe (`HttpOnly`, `SameSite=Strict`); Pfadprüfung innerhalb der Freigabe, Symlinks blockiert
+- Private Freigaben: Link mit 256 Bit Zufall (nur verschlüsselt gespeichert), Passwort nur als scrypt-Hash; Zugriff nur mit Freischaltcookie je Freigabe (`HttpOnly`, `SameSite=Strict`); Pfadprüfung innerhalb der Freigabe, Symlinks blockiert; endet mit Löschen des Ordners oder Kontos, ruht bei gesperrtem Konto; vor dem Passwort wird kein Name angezeigt
 - Sperre: 5 Fehlversuche je Freigabe → 15 min gesperrt; 15 Fehlversuche ohne Erfolg → Freigabe wird automatisch widerrufen; 40 Fehlversuche je Adresse je Stunde → Adresse gesperrt. Versuche werden vor der Prüfung gezählt, gleichzeitige Anfragen umgehen die Sperre nicht
 - Grenzen: keine Speicherplatz-Quote, keine Virenprüfung, Anmeldebremse und Freigabe-Sperren nur im Arbeitsspeicher bzw. in `freigaben.json` (verschlüsselt). Hinter einem Proxy `TRUST_PROXY` setzen, sonst zählt die Adresse des Proxys für alle
 
@@ -91,4 +91,4 @@ MIT, siehe `LICENSE`. Support: info@mildenberger.ms
 
 ---
 
-**English:** FTP Webpage is a lightweight browser file manager (Node.js/Express, no database). Anyone can download (switchable); uploading needs a login. Start the container, open port 3003 and sign in with `admin` / `admin` – you must change the password right away. Back up with `node lib/sicherung.js sichern <file>` inside the container.
+**English:** FTP Webpage is a lightweight browser file manager (Node.js/Express, no database). Access needs a login by default (anonymous download can be enabled); folders and files can be shared privately by link and password. Start the container, open port 3003 and sign in with `admin` / `admin` – you must change the password right away. Back up with `node lib/sicherung.js sichern <file>` inside the container.

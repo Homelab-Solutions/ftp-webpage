@@ -3,6 +3,7 @@ const express = require('express');
 const fs = require('fs');
 const path = require('path');
 const multer = require('multer');
+const { pipeline } = require('stream');
 const { createAuth } = require('./lib/auth');
 const { createFiles } = require('./lib/files');
 const QRCode = require('qrcode');
@@ -71,18 +72,18 @@ async function createApp(opts = {}) {
   });
 
   app.use((req, res, next) => { req.user = auth.userFromRequest(req); next(); });
-  // Erstpasswort noch nicht geändert: bis dahin nur Sitzung, Abmelden und Passwortwechsel.
-  app.use('/api', (req, res, next) => {
-    if (!req.user || !req.user.mc) return next();
-    if (req.path === '/session' || req.path === '/logout' || req.path === '/password') return next();
-    res.status(403).json({ error: 'Bitte zuerst das Erstpasswort ändern.', mustChange: true });
-  });
-  app.use('/download', (req, res, next) => (req.user && req.user.mc ? res.status(403).json({ error: 'Bitte zuerst das Erstpasswort ändern.', mustChange: true }) : next()));
-  // Verlangt der Administrator 2FA, bleibt bis zur Einrichtung nur Sitzung, Abmelden und 2FA erreichbar
-  app.use('/api', (req, res, next) => {
-    if (!settings.require2fa || !req.user || req.user.ton) return next();
-    if (req.path === '/session' || req.path === '/logout' || req.path.startsWith('/2fa/')) return next();
-    res.status(403).json({ error: 'Bitte zuerst 2FA einrichten (Der Administrator verlangt sie).', need2fa: true });
+  // Erstpasswort noch nicht geändert oder verlangte 2FA nicht eingerichtet: alles gesperrt außer dem ausdrücklich Erlaubten.
+  const immerFrei = p => p === '/' || p === '/api/session' || p === '/api/logout' || ['/assets/', '/s/', '/api/s/'].some(x => p.startsWith(x));
+  app.use((req, res, next) => {
+    if (!req.user || immerFrei(req.path)) return next();
+    if (req.user.mc) {
+      if (req.path === '/api/password') return next();
+      return res.status(403).json({ error: 'Bitte zuerst das Erstpasswort ändern.', mustChange: true });
+    }
+    if (settings.require2fa && !req.user.ton && !req.path.startsWith('/api/2fa/')) {
+      return res.status(403).json({ error: 'Bitte zuerst 2FA einrichten (Der Administrator verlangt sie).', need2fa: true });
+    }
+    next();
   });
 
   const fail = (res, err) => {
@@ -183,27 +184,21 @@ async function createApp(opts = {}) {
       res.attachment(path.basename(full));
       res.set('Content-Length', String(ruhe.groesseKlar(full)));
       const strom = ruhe.oeffneLesestrom(full, datenKey);
-      strom.on('error', () => res.destroy());
-      strom.pipe(res);
+      pipeline(strom, res, () => {}); // schließt die Datei auch bei abgebrochenem Download
     } catch (err) { fail(res, err); }
   });
 
   // Eigene Speicherung: der Upload wird beim Schreiben verschlüsselt, es entsteht keine Klartextdatei.
   const verschluesselndeAblage = {
     _handleFile(req, file, cb) {
-      let full, name;
+      let full;
       try {
         ({ full } = store.resolve(req.query.dir));
         if (!fs.statSync(full).isDirectory()) throw Object.assign(new Error('Zielordner ungültig.'), { status: 400 });
-        name = store.uniqueName(full, store.cleanName(file.originalname));
       } catch (err) { return cb(err); }
-      const ziel = path.join(full, name);
-      let groesse = 0;
-      file.stream.on('data', (c) => { groesse += c.length; });
-      ruhe.schreibeVerschluesselt(file.stream, ziel, datenKey)
-        .then(() => cb(null, { destination: full, filename: name, path: ziel, size: groesse }), cb);
+      store.ablegen(file.stream, full, file.originalname).then((r) => cb(null, r), cb);
     },
-    _removeFile(req, file, cb) { fs.unlink(file.path, () => cb(null)); },
+    _removeFile(req, file, cb) { if (!file.path) return cb(null); fs.unlink(file.path, () => cb(null)); },
   };
   const upload = multer({
     storage: verschluesselndeAblage,
@@ -245,12 +240,14 @@ async function createApp(opts = {}) {
       const allowed = req.user.role === 'admin' || (own && (!isDir || store.isEmptyDir(r)));
       if (!allowed) return res.status(403).json({ error: isDir && own ? 'Nur leere Ordner dürfen selbst gelöscht werden.' : 'Du darfst nur eigene Uploads löschen.' });
       store.remove(r);
+      freigaben.widerrufePfad(r);
       res.json({ ok: true });
     } catch (err) { fail(res, err); }
   });
 
   // --- Private Freigaben (Link + Passwort, je Ordner oder Datei) ---
-  installiereFreigaben(app, { store, datenKey, dataDir, quiet, needLogin, fail, maxUploadMb: MAX_UPLOAD_MB, maxFiles: MAX_FILES, publicDir: path.join(baseDir, 'public') });
+  const besitzerAktiv = name => { const u = auth.find(name); return !!u && !u.disabled; };
+  const freigaben = installiereFreigaben(app, { besitzerAktiv, store, datenKey, dataDir, quiet, needLogin, fail, maxUploadMb: MAX_UPLOAD_MB, maxFiles: MAX_FILES, publicDir: path.join(baseDir, 'public') });
 
   // --- Verwaltung (Administrator) ---
   app.get('/api/users', needAdmin, (req, res) => res.json({ users: auth.listUsers() }));
@@ -274,6 +271,7 @@ async function createApp(opts = {}) {
   });
   app.delete('/api/users/:name', needAdmin, (req, res) => {
     const r = auth.deleteUser(req.params.name);
+    if (!r.error) freigaben.widerrufeVon(req.params.name);
     res.status(r.status).json(r.error ? { error: r.error } : { ok: true });
   });
   app.put('/api/settings', needAdmin, (req, res) => {
@@ -344,7 +342,8 @@ async function createApp(opts = {}) {
     } catch (err) { quiet.error('[verschlüsselung]', f, err.message); }
   }
   try {
-    const n = await ruhe.verschluesselOrdner(store.root, datenKey, (p) => !p.endsWith('.tmp'));
+    store.raeumeAuf();
+    const n = await ruhe.verschluesselOrdner(store.root, datenKey);
     if (n) quiet.log(`[verschlüsselung] ${n} vorhandene Datei(en) verschlüsselt.`);
   } catch (err) { quiet.error('[verschlüsselung] Dateien:', err.message); }
   return app;
@@ -355,6 +354,11 @@ module.exports = { createApp };
 if (require.main === module) {
   const PORT = Number(process.env.PORT) || 3003;
   createApp().then(app => {
-    app.listen(PORT, process.env.BIND_HOST || '0.0.0.0', () => console.log(`FTP Webpage läuft auf Port ${PORT}`));
+    const server = app.listen(PORT, process.env.BIND_HOST || '0.0.0.0', () => console.log(`FTP Webpage läuft auf Port ${PORT}`));
+    // Node bricht Anfragen sonst nach 5 Minuten ab: große Uploads über langsame Leitungen kämen nie an.
+    server.requestTimeout = 6 * 60 * 60 * 1000;
+    // Sauber beenden (docker stop), statt nach 10 s hart abgebrochen zu werden.
+    const ende = () => { server.close(() => process.exit(0)); server.closeIdleConnections(); setTimeout(() => process.exit(0), 8000).unref(); };
+    process.on('SIGTERM', ende); process.on('SIGINT', ende);
   }).catch(err => { console.error('Start fehlgeschlagen:', err.message); process.exit(1); });
 }

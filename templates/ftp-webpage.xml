@@ -8,7 +8,7 @@
   <Privileged>false</Privileged>
   <Support>https://github.com/Homelab-Solutions/ftp-webpage/issues</Support>
   <Project>https://github.com/Homelab-Solutions/ftp-webpage</Project>
-  <Overview>Einfache Weboberfläche zum Teilen von Dateien im eigenen Netz: Dateien hochladen, auflisten und herunterladen, mit Benutzerkonten, Zwei-Faktor-Anmeldung, wahlweise anonymem Download und vier Designs.</Overview>
+  <Overview>Einfache Weboberfläche zum Teilen von Dateien im eigenen Netz: Dateien hochladen, auflisten und herunterladen, mit Benutzerkonten, Zwei-Faktor-Anmeldung, privaten Freigaben per Link und Passwort, wahlweise anonymem Download und vier Designs.</Overview>
   <Category>Cloud: Tools:Utilities</Category>
   <Icon>https://raw.githubusercontent.com/homelab-solutions/ftp-webpage/main/ftp-webpage-icon.png</Icon>
   <WebUI>http://[IP]:[PORT:3003]/</WebUI>
@@ -17,7 +17,7 @@
   <Config Name="Daten" Target="/app/data" Default="/mnt/user/appdata/ftp-webpage" Mode="rw" Description="Persistente Daten" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/ftp-webpage</Config>
   <Config Name="ADMIN_USER" Target="ADMIN_USER" Default="admin" Mode="" Description="Name des ersten Administrators" Type="Variable" Display="always" Required="false" Mask="false">admin</Config>
   <Config Name="ADMIN_PASSWORD" Target="ADMIN_PASSWORD" Default="" Mode="" Description="leer = Erstzugang admin/admin mit Pflicht zum Passwortwechsel bei der ersten Anmeldung" Type="Variable" Display="always" Required="false" Mask="true"></Config>
-  <Config Name="ANONYMOUS_DOWNLOAD" Target="ANONYMOUS_DOWNLOAD" Default="true" Mode="" Description="Download ohne Anmeldung erlauben" Type="Variable" Display="always" Required="false" Mask="false">true</Config>
+  <Config Name="ANONYMOUS_DOWNLOAD" Target="ANONYMOUS_DOWNLOAD" Default="false" Mode="" Description="Liste und Download ohne Anmeldung erlauben (true/false)" Type="Variable" Display="always" Required="false" Mask="false">false</Config>
   <Config Name="MAX_UPLOAD_MB" Target="MAX_UPLOAD_MB" Default="500" Mode="" Description="Größte Upload-Datei in MB" Type="Variable" Display="always" Required="false" Mask="false">500</Config>
   <Config Name="PUID" Target="PUID" Default="99" Mode="" Description="Benutzer-ID der App und der Daten" Type="Variable" Display="advanced" Required="false" Mask="false">99</Config>
   <Config Name="PGID" Target="PGID" Default="100" Mode="" Description="Gruppen-ID der Daten" Type="Variable" Display="advanced" Required="false" Mask="false">100</Config>

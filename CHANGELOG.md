@@ -1,12 +1,29 @@
 # Changelog
 
+## 1.6.1 - 2026-12-26
+
+Fehlerbehebungen aus einer Gesamtprüfung, Update empfohlen.
+
+- Sicherheit: Pflicht zur 2FA und zum Wechsel des Erstpassworts galt nicht für `/download` (2FA) und den Komplett-Export; jetzt ist alles gesperrt, was nicht ausdrücklich erlaubt ist.
+- Sicherheit: Die Anmeldebremse zählt Versuche vor der Passwortprüfung, gleichzeitige Anfragen kommen nicht mehr daran vorbei.
+- Sicherheit: Freigaben enden, wenn Ordner oder Datei gelöscht wird oder das Konto des Erstellers gelöscht wird; bei gesperrtem Konto ruhen sie. Vor der Passworteingabe wird der Name von Ordner oder Datei nicht mehr angezeigt.
+- Datenverlust: Gleichzeitige Uploads mit demselben Namen konnten sich überschreiben. Laufende Uploads sind bis zum Abschluss unsichtbar.
+- Abgebrochene Downloads, Uploads und Exporte ließen Dateien geöffnet (nach langer Laufzeit drohte Stillstand).
+- Uploads, die länger als 5 Minuten dauern, werden nicht mehr abgebrochen (Grenze jetzt 6 Stunden).
+- Export: Archive über 4 GiB oder mit mehr als 65.535 Dateien waren nicht lesbar (jetzt ZIP64).
+- Sicherung: frühere Sicherungen im Datenordner werden nicht mehr mitgesichert; hochgeladene Dateien mit Endung `.tmp` schon.
+- Ungültige fremde Cookies führten zu „Interner Fehler“; Ordnernamen wie „Łuk“ wurden abgelehnt; lange Dateinamen verloren die Endung.
+- Oberfläche: „Kopieren“ bei Freigaben funktioniert auch ohne HTTPS; „Freigaben“ ist im Hauptordner erreichbar; Sperrhinweis und Auge-Symbol auf der Empfängerseite; nach einem Update wird sofort die neue Oberfläche geladen.
+- Der Ordner `html/files` (hochgeladene Dateien einer Entwicklungsinstanz) gehört nicht mehr zum Quellumfang.
+- Der Container beendet sich bei `docker stop` sauber. Unraid-Vorlage: `ANONYMOUS_DOWNLOAD` steht für neue Installationen auf `false`.
+
 ## 1.6.0 - 2026-12-25
 
 - Neu: **Private Freigaben**: Ordner oder Datei über Link und Passwort teilen (nur herunterladen, nur hochladen oder beides; 1, 7 oder 30 Tage; Widerruf jederzeit). Der Empfänger braucht kein Konto. Verwaltung über „Freigaben“ bzw. „Teilen“ je Zeile.
 - Geändert: anonymer Zugriff (Liste und Download ohne Anmeldung) ist **standardmäßig aus**; `ANONYMOUS_DOWNLOAD=true` schaltet ihn ein. Bestehende Installationen mit `ANONYMOUS_DOWNLOAD=true` bleiben unverändert.
 - Sperren: 5 Fehlversuche je Freigabe → 15 min gesperrt; 15 Fehlversuche ohne Erfolg → Freigabe automatisch widerrufen; 40 Fehlversuche je Adresse und Stunde → Adresse gesperrt. Versuche werden vor der Passwortprüfung gezählt, gleichzeitige Anfragen umgehen die Sperre nicht.
 - Fehlerbehebung: `TRUST_PROXY=false` ließ den Start scheitern (siehe 1.5.1).
-- Tests: 20 neue Tests für Freigaben (Passwort, Sperre, Pfadgrenzen, Modi, Cookie-Trennung, Widerruf, Ablauf, Verschlüsselung der Links und Passwörter).
+- Tests: 21 neue Tests für Freigaben (Passwort, Sperre, Pfadgrenzen, Modi, Cookie-Trennung, Widerruf, Ablauf, Verschlüsselung der Links und Passwörter).
 
 ## 1.5.1 - 2026-12-25
 

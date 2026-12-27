@@ -65,7 +65,7 @@
   <dialog id="loginDlg">
     <form method="dialog" id="loginForm" class="dlg">
       <h2>Anmelden</h2>
-      <p class="klein">Zum Herunterladen brauchst du keine Anmeldung. Hochladen ist nur mit Konto möglich.</p>
+      <p class="klein" id="loginInfo"></p>
       <p id="erstzugang" class="erstzugang" hidden>Erstzugang: Benutzer <b>admin</b>, Passwort <b>admin</b>. Das Passwort muss gleich nach der Anmeldung geändert werden.</p>
       <label>Benutzername <input id="loginUser" autocomplete="username" required></label>
       <label>Passwort <input id="loginPass" type="password" autocomplete="current-password" required></label>
@@ -96,6 +96,7 @@
     <div class="dlg">
       <h2>Private Freigabe</h2>
       <p class="klein">Teile einen Ordner oder eine Datei über einen Link mit Passwort. Der Empfänger braucht kein Konto. Gültigkeit und Widerruf bestimmst du hier.</p>
+      <p id="frgWurzel" class="klein" hidden>Zum Teilen: einen Unterordner öffnen oder „Teilen“ in der Zeile einer Datei oder eines Ordners wählen.</p>
       <form id="freigabeForm" class="dlg">
         <label>Ordner oder Datei <input id="frgPfad" readonly required></label>
         <label>Erlaubt
@@ -110,7 +111,7 @@
         </label>
         <label>Passwort (leer = automatisch erzeugen, mind. 8 Zeichen) <input id="frgPass" type="text" autocomplete="off" maxlength="200"></label>
         <p id="frgErr" class="fehler" role="alert" hidden></p>
-        <div class="dlg-aktionen"><button type="button" class="knopf" data-schliessen>Schließen</button><button class="knopf primaer">Freigabe erstellen</button></div>
+        <div class="dlg-aktionen"><button class="knopf primaer">Freigabe erstellen</button></div>
       </form>
       <div id="frgErgebnis" class="dlg" hidden>
         <p role="status"><strong>Freigabe erstellt.</strong> Passwort wird nur jetzt angezeigt – notiere es oder schicke es getrennt vom Link.</p>
@@ -119,6 +120,7 @@
       </div>
       <h3>Bestehende Freigaben</h3>
       <div id="frgListe" class="frg-liste"></div>
+      <div class="dlg-aktionen"><button type="button" class="knopf" data-schliessen>Schließen</button></div>
     </div>
   </dialog>
 

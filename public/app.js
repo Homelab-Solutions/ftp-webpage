@@ -151,9 +151,11 @@
     ladeListe();
   }
 
+  // navigator.clipboard gibt es nur über HTTPS; im Heimnetz (HTTP) bleibt das Fenster zum Kopieren.
+  async function kopiere(text, ok, titel) { try { await navigator.clipboard.writeText(text); melde(ok); } catch { window.prompt(titel, text); } }
   async function kopiereLink(it) {
     const url = new URL(downloadUrl(it.path), location.href).href;
-    try { await navigator.clipboard.writeText(url); melde('Download-Link kopiert.'); } catch { window.prompt('Download-Link:', url); }
+    await kopiere(url, 'Download-Link kopiert.', 'Download-Link:');
   }
   async function loesche(it) {
     const txt = it.type === 'directory' ? `Ordner „${it.name}“ samt Inhalt wirklich löschen?` : `„${it.name}“ wirklich löschen?`;
@@ -165,7 +167,7 @@
   function oeffne(dlg) { if (!dlg.open) dlg.showModal(); }
   document.querySelectorAll('dialog [data-schliessen]').forEach(b => b.addEventListener('click', () => b.closest('dialog').close()));
 
-  $('loginBtn').addEventListener('click', () => { $('erstzugang').hidden = !state.erstzugang; $('regLinkZeile').hidden = !state.registration; zeigeFehler('loginErr'); state.ticket = null; $('loginCodeBox').hidden = true; $('loginPass').value = ''; oeffne($('loginDlg')); $('loginUser').focus(); });
+  $('loginBtn').addEventListener('click', () => { $('erstzugang').hidden = !state.erstzugang; $('loginInfo').textContent = state.anon ? 'Zum Herunterladen brauchst du keine Anmeldung. Hochladen ist nur mit Konto möglich.' : 'Dateien sehen, herunterladen und hochladen geht nur mit Konto. Für Freigaben genügt der zugeschickte Link.'; $('regLinkZeile').hidden = !state.registration; zeigeFehler('loginErr'); state.ticket = null; $('loginCodeBox').hidden = true; $('loginPass').value = ''; oeffne($('loginDlg')); $('loginUser').focus(); });
   $('loginForm').addEventListener('submit', async e => {
     e.preventDefault(); zeigeFehler('loginErr');
     try {
@@ -190,8 +192,8 @@
 
   // ---------- Private Freigaben ----------
   function oeffneFreigabe(pfad, name) {
-    if (!pfad) { melde('Bitte zuerst einen Unterordner öffnen oder eine Datei teilen.', 'fehler'); return; }
-    zeigeFehler('frgErr'); $('frgErgebnis').hidden = true; $('freigabeForm').hidden = false;
+    // Im Hauptordner gibt es nichts zu teilen, die bestehenden Freigaben sind trotzdem erreichbar.
+    zeigeFehler('frgErr'); $('frgErgebnis').hidden = true; $('freigabeForm').hidden = !pfad; $('frgWurzel').hidden = !!pfad;
     $('frgPfad').value = name ? `${pfad}` : pfad; $('frgPass').value = '';
     $('frgModus').value = 'download'; $('frgTage').value = '7';
     const istDatei = state.items.some(i => i.path === pfad && i.type === 'file');
@@ -200,7 +202,7 @@
     oeffne($('freigabeDlg'));
     ladeFreigaben();
   }
-  function frgKopie(feld, text) { navigator.clipboard.writeText(text).then(() => melde('Kopiert.'), () => window.prompt('Kopieren:', text)); }
+  const frgKopie = (feld, text) => kopiere(text, 'Kopiert.', 'Kopieren:');
   async function ladeFreigaben() {
     const box = $('frgListe'); box.textContent = '';
     try {
@@ -233,6 +235,7 @@
       $('frgLinkKopie').onclick = () => frgKopie(null, $('frgLink').value);
       $('frgPwKopie').onclick = () => frgKopie(null, $('frgPwAnzeige').value);
       $('frgErgebnis').hidden = false;
+      $('frgErgebnis').scrollIntoView({ block: 'center' });
       ladeFreigaben();
     } catch (err) { zeigeFehler('frgErr', err.message); }
   });
@@ -282,7 +285,7 @@
     try {
       const r = await api('/api/2fa/activate', { method: 'POST', body: { code: $('tfaCode').value } });
       $('tfaSetup').hidden = true; $('tfaCodes').hidden = false; $('tfaCodeListe').textContent = r.codes.join('\n'); $('tfaInfo').textContent = '2FA ist jetzt aktiv.';
-      await ladeSitzung();
+      await ladeSitzung(); await ladeListe();
     } catch (err) { zeigeFehler('tfaErr', err.message); }
   });
   $('tfaOffForm').addEventListener('submit', async e => {
