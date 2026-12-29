@@ -64,7 +64,7 @@
     $('kontoMenue').hidden = !u;
     if (u) { $('userChip').textContent = ''; $('userChip').append(el('b', { text: u.username }), ` · ${u.role === 'admin' ? 'Administrator' : 'Benutzer'}`); $('kontoMenue').open = false; }
     $('loginBtn').hidden = !!u; $('logoutBtn').hidden = !u; $('pwBtn').hidden = !u; $('tfaBtn').hidden = !u;
-    $('adminBtn').hidden = !(u && u.role === 'admin');
+    $('adminBtn').hidden = !(u && u.role === 'admin'); $('serverBtn').hidden = $('adminBtn').hidden;
     $('uploadBtn').hidden = !u; $('mkdirBtn').hidden = !u; $('freigabeBtn').hidden = !u;
     const h = $('hinweis');
     if (!u) {

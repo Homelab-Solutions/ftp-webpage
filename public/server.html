@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Server-Freigaben</title>
+  <link rel="stylesheet" href="/assets/styles.css">
+  <script src="/assets/theme.js"></script>
+</head>
+<body>
+  <header class="kopf"><div class="kopf-inhalt">
+    <span class="marke"><span>Server-Freigaben</span></span>
+    <div class="kopf-rechts"><a class="knopf" href="/">Zu den Dateien</a></div>
+  </div></header>
+  <main class="seite">
+    <div id="meldung" class="meldung" role="alert" aria-live="assertive" hidden></div>
+    <div id="hinweise"></div>
+    <section id="sperre" class="sperrbox" hidden>
+      <div><strong id="sperreTitel"></strong><p id="sperreText"></p></div>
+      <button id="aufheben" class="knopf primaer" type="button">Alle Sperren aufheben</button>
+    </section>
+    <nav class="reiter" aria-label="Bereiche">
+      <button class="knopf" type="button" data-reiter="ordner" aria-pressed="true">Ordner</button>
+      <button class="knopf" type="button" data-reiter="freigaben" aria-pressed="false">Freigaben</button>
+      <button class="knopf" type="button" data-reiter="protokoll" aria-pressed="false">Protokoll</button>
+      <button class="knopf" type="button" data-reiter="zugang" aria-pressed="false">Außenzugang</button>
+    </nav>
+
+    <section class="karte" id="r-ordner">
+      <div class="werkzeuge">
+        <nav id="krumen" class="krumen" aria-label="Ordnerpfad"></nav>
+        <div class="werkzeug-aktionen">
+          <button id="teilen" class="knopf" type="button" hidden>Diesen Ordner freigeben</button>
+          <button id="neu" class="knopf" type="button" hidden>Neuer Ordner</button>
+          <button id="hoch" class="knopf primaer" type="button" hidden>Hochladen</button>
+        </div>
+      </div>
+      <input id="wahl" type="file" multiple hidden aria-label="Dateien zum Hochladen">
+      <p id="fortschritt" class="feldtext" role="status" hidden></p>
+      <div id="liste" class="liste"></div>
+    </section>
+
+    <section class="karte" id="r-freigaben" hidden><div id="freigaben" class="liste"></div></section>
+
+    <section class="karte" id="r-protokoll" hidden>
+      <div class="werkzeuge">
+        <label class="auswahl-klein">Anzeigen <select id="filter"><option value="">Alles</option><option value="wichtig">Nur Sperren und Fehlversuche</option><option value="zugriff">Nur erfolgreiche Zugriffe</option><option value="admin">Nur Administrator</option></select></label>
+        <button id="neuLaden" class="knopf" type="button">Aktualisieren</button>
+      </div>
+      <div class="tabelle-rahmen"><table class="tabelle protokoll"><thead><tr><th>Zeit</th><th>Ereignis</th><th>Adresse</th><th>Freigabe</th></tr></thead><tbody id="protokoll"></tbody></table></div>
+    </section>
+
+    <section class="karte" id="r-zugang" hidden><div class="dlg">
+      <label class="schalter"><input type="checkbox" id="aktiv"> <span>Außenzugang eingeschaltet <small>(aus = alle Links zeigen sofort eine leere Seite)</small></span></label>
+      <form id="adresseForm"><label>Öffentliche Adresse der Server-Freigaben <small>Nur im Heimnetz genutzt und bei der Installation einen anderen Port gewählt? Dann hier http://Server-Adresse:Port eintragen.</small>
+        <span class="zeile-eingabe"><input id="adresse" type="url" placeholder="https://freigabe.example.com" autocomplete="off"><button class="knopf">Speichern</button></span></label></form>
+      <p class="klein" id="portText"></p>
+      <h2>So sind die Freigaben geschützt</h2>
+      <ul class="regeln">
+        <li>Empfänger können nur ansehen und herunterladen. Hochladen kann nur der Administrator auf dieser Seite.</li>
+        <li>Von außen nur über HTTPS und nur mit starkem Passwort.</li>
+        <li>Drei falsche Passwörter oder auffällig viele fremde Adressen sperren den ganzen Außenzugang für 1 Stunde, beim nächsten Mal am selben Tag für 24 Stunden.</li>
+        <li>Je Freigabe eine Verbindung. Ein zweites Gerät sperrt die Freigabe für 15 Minuten. Ohne Aktivität endet die Verbindung nach 15 Minuten.</li>
+        <li>Wer gesperrt ist, sieht eine leere Seite ohne Hinweis.</li>
+      </ul>
+      <h2>Gesperrte Adressen</h2>
+      <div id="adressen"></div>
+    </div></section>
+  </main>
+
+  <dialog id="teilDlg"><form method="dialog" id="teilForm" class="dlg">
+    <h2>Freigabe erstellen</h2>
+    <p class="klein">Der Empfänger kann <b id="teilPfad"></b> ansehen und herunterladen.</p>
+    <div id="teilEingabe" class="dlg"><label>Gültig für <select id="teilTage"><option value="1">1 Tag</option><option value="7" selected>7 Tage</option><option value="30">30 Tage</option></select></label>
+    <label>Passwort <small>Leer lassen: Ein starkes Passwort wird erzeugt. Eigenes: mindestens 14 Zeichen aus drei Zeichenarten.</small><input id="teilPw" type="password" autocomplete="new-password" maxlength="200"></label></div>
+    <p id="teilFehler" class="fehler" role="alert" hidden></p>
+    <div id="teilErgebnis" class="dlg" hidden>
+      <p role="status"><strong>Freigabe erstellt.</strong> Das Passwort wird nur jetzt angezeigt. Schicke es getrennt vom Link.</p>
+      <label>Link <span class="zeile-eingabe"><input id="ergLink" readonly><button type="button" class="knopf" data-kopie="ergLink">Kopieren</button></span></label>
+      <label>Passwort <span class="zeile-eingabe"><input id="ergPw" readonly><button type="button" class="knopf" data-kopie="ergPw">Kopieren</button></span></label>
+    </div>
+    <div class="dlg-aktionen"><button type="button" class="knopf" id="teilZu">Schließen</button><button class="knopf primaer" id="teilLos">Erstellen</button></div>
+  </form></dialog>
+  <script src="/assets/pw-auge.js"></script>
+  <script src="/assets/server.js"></script>
+</body>
+</html>

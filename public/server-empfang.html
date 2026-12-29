@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="robots" content="noindex, nofollow">
+<title>Freigabe</title>
+<link rel="icon" href="data:,">
+<style>
+:root{color-scheme:light dark;--bg:#f6f2ea;--fl:#fffdf8;--tx:#1d1b16;--le:#5c5648;--ra:#d8cfbc;--ak:#1d6b57;--aa:#fff;--ge:#a4271b}
+@media (prefers-color-scheme:dark){:root{--bg:#14120e;--fl:#1c1a15;--tx:#ece6d8;--le:#aaa28f;--ra:#38342a;--ak:#e3a63c;--aa:#1a1405;--ge:#ff9d8f}}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.55 system-ui,sans-serif}
+main{max-width:860px;margin:0 auto;padding:24px 16px 60px}
+section{background:var(--fl);border:1px solid var(--ra);border-top:4px solid var(--ak);border-radius:0 0 6px 6px;padding:18px}
+#tor{max-width:420px;margin:8vh auto 0}
+h1{margin:0 0 6px;font-size:1.35rem;overflow-wrap:anywhere}p{margin:0 0 12px}.l{color:var(--le);font-size:.9rem}
+label{display:grid;gap:4px;font-weight:600}
+input,button{font:inherit;color:inherit;min-height:44px;border-radius:6px;border:1px solid var(--ra);background:var(--fl);padding:8px 12px}
+.f{position:relative;display:block}.f input{width:100%;padding-right:52px}
+.f button{position:absolute;right:0;top:0;min-width:48px;border:0;background:none;cursor:pointer}
+.p{background:var(--ak);border-color:var(--ak);color:var(--aa);font-weight:700;cursor:pointer;margin-top:12px}
+.kopf{display:flex;gap:12px;justify-content:space-between;align-items:start;flex-wrap:wrap}
+#weg{display:flex;flex-wrap:wrap;gap:2px;margin:4px 0}
+#weg button,.n{border:0;background:none;padding:8px 4px;text-align:left;cursor:pointer;overflow-wrap:anywhere;text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--ra)}
+.z{display:flex;justify-content:space-between;align-items:center;gap:12px;border-top:1px solid var(--ra)}
+.z .l{white-space:nowrap}.e{color:var(--ge)}
+:focus-visible{outline:3px solid var(--ak);outline-offset:2px}
+</style>
+</head>
+<body>
+<main>
+<section id="tor"><h1>Passwort eingeben</h1><p class="l">Der Zugang gilt für ein Gerät zur gleichen Zeit.</p>
+<form id="form"><label for="pw">Passwort</label><span class="f"><input id="pw" type="password" autocomplete="off" required maxlength="200" autofocus><button type="button" id="auge" aria-label="Passwort anzeigen" aria-pressed="false">👁</button></span>
+<p id="falsch" class="e" role="alert" hidden>Passwort falsch.</p><button class="p" id="los">Öffnen</button></form></section>
+<section id="inhalt" hidden><div class="kopf"><div><h1 id="name"></h1><p class="l" id="info"></p></div><button id="ende">Verbindung beenden</button></div>
+<p id="meldung" class="e" role="alert" hidden></p><nav id="weg" aria-label="Ordnerpfad"></nav><div id="liste"></div></section>
+</main>
+<script>
+(function(){
+'use strict';
+var $=function(i){return document.getElementById(i)},basis=location.pathname.replace(/\/+$/,''),ort='';
+function weg(){document.documentElement.replaceChildren()}
+// Keine gültige Antwort: leere Seite, ohne Erklärung.
+async function hole(was,opt){
+  var r;try{r=await fetch(basis+'/'+was,Object.assign({cache:'no-store',credentials:'same-origin'},opt))}catch(e){return null}
+  if(!/json/.test(r.headers.get('content-type')||'')){weg();throw 0}
+  return r.json();
+}
+function sende(was,daten){return hole(was,{method:'POST',headers:{'Content-Type':'application/json','X-Requested-With':'freigabe'},body:JSON.stringify(daten||{})})}
+function melde(t){$('meldung').textContent=t||'';$('meldung').hidden=!t}
+function gr(n){if(n==null)return'';var e=['B','KB','MB','GB','TB'],i=0;while(n>=1024&&i<4){n/=1024;i++}return(i?n.toFixed(1).replace('.',','):n)+' '+e[i]}
+function knopf(t,k,f){var b=document.createElement('button');b.type='button';b.className=k;b.textContent=t;b.addEventListener('click',f);return b}
+async function zeige(pfad){
+  melde();
+  var d=await hole('liste?pfad='+encodeURIComponent(pfad));
+  if(!d)return melde('Keine Verbindung. Bitte erneut versuchen.');
+  if(d.error)return melde(d.error);
+  ort=pfad;$('tor').hidden=true;$('inhalt').hidden=false;$('name').textContent=d.name;
+  $('info').textContent='Nur ansehen und herunterladen · gültig bis '+new Date(d.ablauf).toLocaleString('de-DE',{dateStyle:'medium',timeStyle:'short'});
+  var w=$('weg');w.textContent='';
+  if(d.art==='ordner'&&ort){var t=ort.split('/');w.append(knopf(d.name,'',function(){zeige('')}));
+    t.forEach(function(x,i){w.append(' / ',knopf(x,'',function(){zeige(t.slice(0,i+1).join('/'))}))})}
+  var l=$('liste');l.textContent='';
+  if(!d.items.length){var p=document.createElement('p');p.className='l';p.textContent='Dieser Ordner ist leer.';l.append(p)}
+  d.items.forEach(function(x){
+    var z=document.createElement('div');z.className='z';var o=x.type==='directory';
+    var s=document.createElement('span');s.className='l';s.textContent=o?'Ordner':gr(x.size);
+    z.append(knopf((o?'📁 ':'')+x.name,'n',function(){o?zeige(x.path):lade(x.path)}),s);l.append(z)});
+}
+async function lade(pfad){
+  melde();
+  var d=await hole('liste?pfad='+encodeURIComponent(ort)); // erst prüfen, ob die Verbindung noch gilt
+  if(!d||d.error)return melde('Zurzeit nicht möglich.');
+  var a=document.createElement('a');a.href=basis+'/datei?pfad='+encodeURIComponent(pfad);a.download='';document.body.append(a);a.click();a.remove();
+}
+$('auge').addEventListener('click',function(){var z=$('pw').type==='password';$('pw').type=z?'text':'password';this.setAttribute('aria-pressed',z);this.setAttribute('aria-label',z?'Passwort verbergen':'Passwort anzeigen')});
+$('form').addEventListener('submit',async function(e){
+  e.preventDefault();$('falsch').hidden=true;$('los').disabled=true;
+  try{var d=await sende('offen',{passwort:$('pw').value});
+    if(d&&d.ok){$('pw').value='';await zeige('')}else{$('falsch').textContent=d?'Passwort falsch.':'Keine Verbindung.';$('falsch').hidden=false;$('pw').select()}
+  }catch(x){return}
+  $('los').disabled=false;
+});
+$('ende').addEventListener('click',async function(){try{await sende('ende')}catch(x){return}weg()});
+})();
+</script>
+</body>
+</html>

@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.7.0 - 2026-12-29
+
+- Neu: **Server-Freigaben**, ein eigener Bereich neben den normalen Dateien (Konto-Menü → „Server-Freigaben“, nur Administrator). Ausgewählte Server-Ordner, z. B. Unraid-Freigaben unter `/freigaben`, lassen sich ansehen, per Link und starkem Passwort freigeben und vom Administrator befüllen. Empfänger können nur ansehen und herunterladen.
+- Eigener Port für Empfänger (`EXTERN_PORT`, Standard 3004): Von außen ist nur die Empfängerseite erreichbar, keine Anmeldung und keine Verwaltung. Zugriff aus dem Internet nur über HTTPS.
+- Sperren: drei falsche Passwörter oder auffällig viele fremde Adressen sperren den ganzen Außenzugang (1 Stunde, bei Wiederholung am selben Tag 24 Stunden). Je Freigabe eine Verbindung; ein zweites Gerät sperrt sie für 15 Minuten. Gesperrte und unbekannte Aufrufe erhalten dieselbe leere Seite.
+- Protokoll aller Zugriffe und Versuche mit Adresse, verschlüsselt gespeichert. Sperren lassen sich mit einem Klick aufheben.
+- Neu: eigener Pfad „Hochgeladene Dateien“ in der Unraid-Vorlage, damit die Dateien in einer Unraid-Freigabe liegen können. Enthält der Ordner schon fremde Dateien, startet die App nicht und verändert nichts.
+- Beide Ports sind bei der Installation frei wählbar (Compose: `HOST_PORT`).
+
 ## 1.6.1 - 2026-12-26
 
 Fehlerbehebungen aus einer Gesamtprüfung, Update empfohlen.

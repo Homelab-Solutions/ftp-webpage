@@ -11,10 +11,16 @@ const { createStatisch } = require('./lib/statisch');
 const ev = require('./lib/export-verschluesselung');
 const ruhe = require('./lib/ruhe-verschluesselung');
 const { registriere } = require('./lib/export-routen');
+const { pruefeAblage } = require('./lib/ablage');
+const { createServerOrdner } = require('./lib/server-ordner');
+const { createWache } = require('./lib/server-wache');
+const { createServerRoutes } = require('./lib/server-routen');
+const { createExtern } = require('./lib/server-extern');
 const { installiere: installiereFreigaben } = require('./lib/freigaben-routen');
 
 const MAX_UPLOAD_MB = Number(process.env.MAX_UPLOAD_MB) > 0 ? Number(process.env.MAX_UPLOAD_MB) : 500;
 const MAX_FILES = 20;
+const EXTERN_PORT = process.env.EXTERN_PORT === undefined || process.env.EXTERN_PORT === '' ? 3004 : Number(process.env.EXTERN_PORT) || 0;
 
 async function createApp(opts = {}) {
   const baseDir = opts.baseDir || __dirname;
@@ -26,6 +32,7 @@ async function createApp(opts = {}) {
   const auth = createAuth(dataDir, quiet);
   await auth.init();
   const store = createFiles(filesDir, dataDir);
+  pruefeAblage(store.root, opts.ablage);
 
   // --- Einstellungen (nur: anonymer Download an/aus) ---
   const settingsFile = path.join(dataDir, 'settings.json');
@@ -39,9 +46,8 @@ async function createApp(opts = {}) {
   app.disable('x-powered-by');
   // "false"/"0"/leer = kein Proxy-Vertrauen. Ohne diese Prüfung übergibt Express den Text "false" als IP-Liste und der Start scheitert.
   const trustProxy = (process.env.TRUST_PROXY || '').trim().toLowerCase();
-  if (trustProxy && !['false', '0', 'no', 'off'].includes(trustProxy)) {
-    app.set('trust proxy', trustProxy === 'true' ? 1 : process.env.TRUST_PROXY.trim());
-  }
+  const vertraue = trustProxy && !['false', '0', 'no', 'off'].includes(trustProxy) ? (trustProxy === 'true' ? 1 : process.env.TRUST_PROXY.trim()) : null;
+  if (vertraue) app.set('trust proxy', vertraue);
 
   app.use((req, res, next) => {
     res.set({
@@ -249,6 +255,14 @@ async function createApp(opts = {}) {
   const besitzerAktiv = name => { const u = auth.find(name); return !!u && !u.disabled; };
   const freigaben = installiereFreigaben(app, { besitzerAktiv, store, datenKey, dataDir, quiet, needLogin, fail, maxUploadMb: MAX_UPLOAD_MB, maxFiles: MAX_FILES, publicDir: path.join(baseDir, 'public') });
 
+  // --- Server-Freigaben: eigener Bereich neben den normalen Dateien, Außenzugang auf eigenem Port ---
+  const serverOrdner = createServerOrdner(opts.serverDir || process.env.SERVER_DIR || '/freigaben', { cleanName: store.cleanName });
+  const wache = createWache({ dataDir, datenKey, quiet, besitzerDarf: name => { const u = auth.find(name); return !!u && !u.disabled && u.role === 'admin'; } });
+  app.use('/api/server', createServerRoutes({ wache, ordner: serverOrdner, quiet, maxUploadMb: MAX_UPLOAD_MB, maxFiles: MAX_FILES, externPort: EXTERN_PORT }));
+  app.get('/server', (req, res) => (req.user && req.user.role === 'admin' ? statisch.sende(req, res, path.join(baseDir, 'public', 'server.html')) : res.redirect('/')));
+  app.locals.wache = wache;
+  app.locals.extern = serverOrdner.vorhanden() && EXTERN_PORT ? createExtern({ wache, ordner: serverOrdner, publicDir: path.join(baseDir, 'public'), trustProxy: vertraue, quiet }) : null;
+
   // --- Verwaltung (Administrator) ---
   app.get('/api/users', needAdmin, (req, res) => res.json({ users: auth.listUsers() }));
   app.post('/api/users', needAdmin, async (req, res) => {
@@ -296,9 +310,11 @@ async function createApp(opts = {}) {
   // --- Export, Schlüssel (Standard AppFactory 3.19): eigene Formularseiten unter /admin/export-alles ---
   const schluesselDatei = path.join(dataDir, 'export-schluessel.json');
   async function* exportEintraege() {
-    yield { name: 'LIESMICH.txt', daten: `Dateien-Webseite – vollständiger Export (${new Date().toISOString().slice(0, 10)})\n\ndateien/  alle Dateien im Original (Ordnerstruktur wie in der Anwendung)\nkonten/   Benutzer (Name, Rolle, Status, ob 2FA aktiv; ohne Passwort-Prüfwerte und 2FA-Geheimnisse)\neinstellungen.json  Einstellungen\n\nDie ZIP-Datei ist mit AES-256 verschlüsselt (Passwort = Entschlüsselungsschlüssel). Öffnen mit 7-Zip, WinZip, Keka oder The Unarchiver.\nSind Schlüssel und 12 Wiederherstellungs-Wörter verloren, lässt sich diese Datei nicht mehr öffnen.\n` };
+    yield { name: 'LIESMICH.txt', daten: `Dateien-Webseite – vollständiger Export (${new Date().toISOString().slice(0, 10)})\n\ndateien/  alle Dateien im Original (Ordnerstruktur wie in der Anwendung)\nkonten/   Benutzer (Name, Rolle, Status, ob 2FA aktiv; ohne Passwort-Prüfwerte und 2FA-Geheimnisse)\neinstellungen.json  Einstellungen\nserver-freigaben/  Server-Freigaben (ohne Links und Passwörter) und Zugriffsprotokoll; die Server-Ordner selbst sind nicht enthalten\n\nDie ZIP-Datei ist mit AES-256 verschlüsselt (Passwort = Entschlüsselungsschlüssel). Öffnen mit 7-Zip, WinZip, Keka oder The Unarchiver.\nSind Schlüssel und 12 Wiederherstellungs-Wörter verloren, lässt sich diese Datei nicht mehr öffnen.\n` };
     yield* ev.tabellenEintraege('konten', 'benutzer', auth.listUsers());
     yield { name: 'einstellungen.json', daten: JSON.stringify(settings, null, 2) };
+    yield* ev.tabellenEintraege('server-freigaben', 'freigaben', wache.status().freigaben.map(({ token, ...f }) => f));
+    yield { name: 'server-freigaben/protokoll.json', daten: JSON.stringify(wache.leseAudit({ max: 100000 }), null, 1) };
     const stapel = [''];
     while (stapel.length) {
       const rel = stapel.pop();
@@ -357,8 +373,14 @@ if (require.main === module) {
     const server = app.listen(PORT, process.env.BIND_HOST || '0.0.0.0', () => console.log(`FTP Webpage läuft auf Port ${PORT}`));
     // Node bricht Anfragen sonst nach 5 Minuten ab: große Uploads über langsame Leitungen kämen nie an.
     server.requestTimeout = 6 * 60 * 60 * 1000;
+    let extern = null;
+    if (app.locals.extern) {
+      extern = app.locals.extern.listen(EXTERN_PORT, process.env.BIND_HOST || '0.0.0.0', () => console.log(`Außenzugang der Server-Freigaben auf Port ${EXTERN_PORT}`));
+      extern.requestTimeout = 20 * 1000; extern.headersTimeout = 10 * 1000; extern.maxConnections = 200;
+      extern.on('clientError', (err, socket) => socket.destroy()); // fehlerhafte Anfragen: Verbindung schließen, keine Fehlermeldung
+    }
     // Sauber beenden (docker stop), statt nach 10 s hart abgebrochen zu werden.
-    const ende = () => { server.close(() => process.exit(0)); server.closeIdleConnections(); setTimeout(() => process.exit(0), 8000).unref(); };
+    const ende = () => { app.locals.wache.schliesse(); if (extern) { extern.close(); extern.closeIdleConnections(); } server.close(() => process.exit(0)); server.closeIdleConnections(); setTimeout(() => process.exit(0), 8000).unref(); };
     process.on('SIGTERM', ende); process.on('SIGINT', ende);
   }).catch(err => { console.error('Start fehlgeschlagen:', err.message); process.exit(1); });
 }

@@ -8,17 +8,21 @@
   <Privileged>false</Privileged>
   <Support>https://github.com/Homelab-Solutions/ftp-webpage/issues</Support>
   <Project>https://github.com/Homelab-Solutions/ftp-webpage</Project>
-  <Overview>Einfache Weboberfläche zum Teilen von Dateien im eigenen Netz: Dateien hochladen, auflisten und herunterladen, mit Benutzerkonten, Zwei-Faktor-Anmeldung, privaten Freigaben per Link und Passwort, wahlweise anonymem Download und vier Designs.</Overview>
+  <Overview>Einfache Weboberfläche zum Teilen von Dateien im eigenen Netz: Dateien hochladen, auflisten und herunterladen, mit Benutzerkonten, Zwei-Faktor-Anmeldung, privaten Freigaben per Link und Passwort, wahlweise anonymem Download und vier Designs. Zusätzlich lassen sich ausgewählte Server-Ordner nur zum Ansehen und Herunterladen nach außen freigeben, mit eigenem Port, starkem Passwort, automatischer Sperre und Zugriffsprotokoll.</Overview>
   <Category>Cloud: Tools:Utilities</Category>
   <Icon>https://raw.githubusercontent.com/homelab-solutions/ftp-webpage/main/ftp-webpage-icon.png</Icon>
   <WebUI>http://[IP]:[PORT:3003]/</WebUI>
   <TemplateURL>https://raw.githubusercontent.com/homelab-solutions/ftp-webpage/main/templates/ftp-webpage.xml</TemplateURL>
-  <Config Name="WebUI-Port" Target="3003" Default="3003" Mode="tcp" Description="Port der Weboberfläche" Type="Port" Display="always" Required="true" Mask="false">3003</Config>
-  <Config Name="Daten" Target="/app/data" Default="/mnt/user/appdata/ftp-webpage" Mode="rw" Description="Persistente Daten" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/ftp-webpage</Config>
+  <Config Name="WebUI-Port" Target="3003" Default="3003" Mode="tcp" Description="Port der Weboberfläche, frei wählbar (linke Seite der Portzuordnung)" Type="Port" Display="always" Required="true" Mask="false">3003</Config>
+  <Config Name="Daten (appdata)" Target="/app/data" Default="/mnt/user/appdata/ftp-webpage" Mode="rw" Description="Konten, Einstellungen, Protokoll und der Schlüssel (.data-key) zu den hochgeladenen Dateien. Unbedingt mitsichern: Ohne den Schlüssel sind die Dateien nicht lesbar." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/ftp-webpage</Config>
+  <Config Name="Hochgeladene Dateien" Target="/app/data/files" Default="/mnt/user/appdata/ftp-webpage/files" Mode="rw" Description="Ablage der hochgeladenen Dateien (verschlüsselt). Kann ein eigener, leerer Ordner in einer Unraid-Freigabe sein, z. B. /mnt/user/ftp-webpage. Keinen Ordner mit vorhandenen Dateien wählen." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/ftp-webpage/files</Config>
+  <Config Name="Server-Freigaben" Target="/freigaben" Default="" Mode="rw" Description="Optional: Ordner des Servers, aus dem freigegeben werden soll, z. B. /mnt/user/Medien. Für mehrere Ordner stattdessen je einen Pfad mit Container-Pfad /freigaben/Name anlegen. Nur einbinden, was wirklich gebraucht wird; mit Zugriff Nur lesen ist kein Hochladen möglich." Type="Path" Display="always" Required="false" Mask="false"></Config>
+  <Config Name="Port Außenzugang" Target="3004" Default="3004" Mode="tcp" Description="Port nur für Empfänger von Server-Freigaben, frei wählbar. Den Reverse-Proxy (HTTPS) hierauf leiten, nicht auf den WebUI-Port." Type="Port" Display="always" Required="false" Mask="false">3004</Config>
   <Config Name="ADMIN_USER" Target="ADMIN_USER" Default="admin" Mode="" Description="Name des ersten Administrators" Type="Variable" Display="always" Required="false" Mask="false">admin</Config>
   <Config Name="ADMIN_PASSWORD" Target="ADMIN_PASSWORD" Default="" Mode="" Description="leer = Erstzugang admin/admin mit Pflicht zum Passwortwechsel bei der ersten Anmeldung" Type="Variable" Display="always" Required="false" Mask="true"></Config>
   <Config Name="ANONYMOUS_DOWNLOAD" Target="ANONYMOUS_DOWNLOAD" Default="false" Mode="" Description="Liste und Download ohne Anmeldung erlauben (true/false)" Type="Variable" Display="always" Required="false" Mask="false">false</Config>
   <Config Name="MAX_UPLOAD_MB" Target="MAX_UPLOAD_MB" Default="500" Mode="" Description="Größte Upload-Datei in MB" Type="Variable" Display="always" Required="false" Mask="false">500</Config>
+  <Config Name="TRUST_PROXY" Target="TRUST_PROXY" Default="false" Mode="" Description="Auf true setzen, wenn die App über einen Reverse-Proxy erreichbar ist. Ohne true werden Server-Freigaben über einen Proxy abgewiesen." Type="Variable" Display="always" Required="false" Mask="false">false</Config>
   <Config Name="PUID" Target="PUID" Default="99" Mode="" Description="Benutzer-ID der App und der Daten" Type="Variable" Display="advanced" Required="false" Mask="false">99</Config>
   <Config Name="PGID" Target="PGID" Default="100" Mode="" Description="Gruppen-ID der Daten" Type="Variable" Display="advanced" Required="false" Mask="false">100</Config>
 </Container>
