@@ -96,6 +96,7 @@ In der Verwaltung (Menü oben rechts): anonymer Download, 2FA-Pflicht, Selbstreg
 - Strenge Content-Security-Policy ohne Inline-Skripte, `X-Frame-Options: DENY`
 - Private Freigaben: Link mit 256 Bit Zufall (nur verschlüsselt gespeichert), Passwort nur als scrypt-Hash; Zugriff nur mit Freischaltcookie je Freigabe (`HttpOnly`, `SameSite=Strict`); Pfadprüfung innerhalb der Freigabe, Symlinks blockiert; endet mit Löschen des Ordners oder Kontos, ruht bei gesperrtem Konto; vor dem Passwort wird kein Name angezeigt
 - Sperre: 5 Fehlversuche je Freigabe → 15 min gesperrt; 15 Fehlversuche ohne Erfolg → Freigabe wird automatisch widerrufen; 40 Fehlversuche je Adresse je Stunde → Adresse gesperrt. Versuche werden vor der Prüfung gezählt, gleichzeitige Anfragen umgehen die Sperre nicht
+- Schutz gegen Suchläufe: Köderwege, viele unbekannte Adressen oder Fehlanmeldungen sperren fremde Adressen zeitweise; eigenes Netz wird nie gesperrt. Entsperren: Adresse in `data/entsperren.txt` oder Neustart. Hinter einem eigenen Proxy wird die Adresse aus `X-Forwarded-For` übernommen (abschalten: `HINTER_PROXY=0`). Registrierungsanträge: höchstens 10 je Stunde (einstellbar).
 - Grenzen: keine Speicherplatz-Quote, keine Virenprüfung, Anmeldebremse und Freigabe-Sperren nur im Arbeitsspeicher bzw. in `freigaben.json` (verschlüsselt). Hinter einem Proxy `TRUST_PROXY` setzen, sonst zählt die Adresse des Proxys für alle
 
 ## Bilder

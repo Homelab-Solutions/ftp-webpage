@@ -5,6 +5,7 @@ const path = require('path');
 const multer = require('multer');
 const { pipeline } = require('stream');
 const { createAuth } = require('./lib/auth');
+const { erzeugeSchutz, nichtGefunden, haerteServer } = require('./lib/schutz.cjs');
 const { createFiles } = require('./lib/files');
 const QRCode = require('qrcode');
 const { createStatisch } = require('./lib/statisch');
@@ -37,7 +38,7 @@ async function createApp(opts = {}) {
   // --- Einstellungen (nur: anonymer Download an/aus) ---
   const settingsFile = path.join(dataDir, 'settings.json');
   // Standard: aus. Ohne Anmeldung sind nur Freigaben (Link + Passwort) erreichbar.
-  let settings = { anonymousDownload: process.env.ANONYMOUS_DOWNLOAD === 'true', require2fa: false, registration: false };
+  let settings = { anonymousDownload: process.env.ANONYMOUS_DOWNLOAD === 'true', require2fa: false, registration: false, registrationMax: 10 };
   const datenKey = ev.datenschluessel(dataDir);
   try { Object.assign(settings, ruhe.leseJson(settingsFile, datenKey, {})); } catch { /* Standard */ }
   const saveSettings = () => ruhe.schreibeJson(settingsFile, settings, datenKey);
@@ -48,6 +49,18 @@ async function createApp(opts = {}) {
   const trustProxy = (process.env.TRUST_PROXY || '').trim().toLowerCase();
   const vertraue = trustProxy && !['false', '0', 'no', 'off'].includes(trustProxy) ? (trustProxy === 'true' ? 1 : process.env.TRUST_PROXY.trim()) : null;
   if (vertraue) app.set('trust proxy', vertraue);
+
+  // Schutz gegen Suchläufe, Rateversuche, Massen-Registrierung (lib/schutz.cjs). Interne Adressen werden nie gesperrt.
+  // Entsperren: Adresse in data/entsperren.txt schreiben oder Neustart.
+  const hinterProxy = process.env.HINTER_PROXY !== '0';
+  const schutz = erzeugeSchutz({
+    hinterProxy, maxJeMinute: 600,
+    registrierungenJeStunde: () => settings.registrationMax,
+    entsperrDatei: path.join(dataDir, 'entsperren.txt'),
+    melde: async (liste) => { for (const e of liste) quiet.log(`[schutz] ${e.grund}: ${e.adresse}${e.bis ? ` gesperrt bis ${e.bis}` : ''}`); },
+  });
+  app.locals.schutz = schutz;
+  app.use(schutz.middleware);
 
   app.use((req, res, next) => {
     res.set({
@@ -110,6 +123,7 @@ async function createApp(opts = {}) {
       require2fa: settings.require2fa,
       erstzugang: auth.erstzugangAktiv(),
       registration: settings.registration,
+      registrationMax: req.user && req.user.role === 'admin' ? settings.registrationMax : undefined,
       maxUploadMb: MAX_UPLOAD_MB,
       maxFiles: MAX_FILES,
     });
@@ -127,6 +141,8 @@ async function createApp(opts = {}) {
       if (website) return res.status(202).json({ ok: true }); // verstecktes Feld ausgefüllt: Bot, neutral antworten
       const dauer = jetzt - Number(t);
       if (!(dauer >= 3000 && dauer < 6 * 3600e3)) return res.status(400).json({ error: 'Bitte das Formular in Ruhe ausfüllen und erneut senden.' });
+      const grenze = schutz.registrierung(req.schutzQuelle);
+      if (!grenze.ok) return res.status(grenze.status).json({ error: grenze.meldung });
       const r = await auth.registriere(String(username || ''), password);
       res.status(r.status).json(r.error ? { error: r.error } : { ok: true, message: 'Antrag gesendet. Der Administrator muss dein Konto freigeben.' });
     } catch (err) { fail(res, err); }
@@ -135,6 +151,7 @@ async function createApp(opts = {}) {
     try {
       const { username, password } = req.body || {};
       const r = await auth.login(req, res, String(username || ''), password);
+      if (r.status === 401) schutz.vermerke(req.schutzQuelle, 'abgewiesen');
       res.status(r.status).json(r.error ? { error: r.error } : r.needs2fa ? { needs2fa: true, ticket: r.ticket } : { user: r.user });
     } catch (err) { fail(res, err); }
   });
@@ -142,6 +159,7 @@ async function createApp(opts = {}) {
     try {
       const { ticket, code } = req.body || {};
       const r = await auth.login2fa(req, res, ticket, code);
+      if (r.status === 401) schutz.vermerke(req.schutzQuelle, 'abgewiesen');
       res.status(r.status).json(r.error ? { error: r.error } : { user: r.user });
     } catch (err) { fail(res, err); }
   });
@@ -253,7 +271,7 @@ async function createApp(opts = {}) {
 
   // --- Private Freigaben (Link + Passwort, je Ordner oder Datei) ---
   const besitzerAktiv = name => { const u = auth.find(name); return !!u && !u.disabled; };
-  const freigaben = installiereFreigaben(app, { besitzerAktiv, store, datenKey, dataDir, quiet, needLogin, fail, maxUploadMb: MAX_UPLOAD_MB, maxFiles: MAX_FILES, publicDir: path.join(baseDir, 'public') });
+  const freigaben = installiereFreigaben(app, { besitzerAktiv, store, datenKey, dataDir, quiet, needLogin, fail, maxUploadMb: MAX_UPLOAD_MB, maxFiles: MAX_FILES, publicDir: path.join(baseDir, 'public'), schutz });
 
   // --- Server-Freigaben: eigener Bereich neben den normalen Dateien, Außenzugang auf eigenem Port ---
   const serverOrdner = createServerOrdner(opts.serverDir || process.env.SERVER_DIR || '/freigaben', { cleanName: store.cleanName });
@@ -261,7 +279,7 @@ async function createApp(opts = {}) {
   app.use('/api/server', createServerRoutes({ wache, ordner: serverOrdner, quiet, maxUploadMb: MAX_UPLOAD_MB, maxFiles: MAX_FILES, externPort: EXTERN_PORT }));
   app.get('/server', (req, res) => (req.user && req.user.role === 'admin' ? statisch.sende(req, res, path.join(baseDir, 'public', 'server.html')) : res.redirect('/')));
   app.locals.wache = wache;
-  app.locals.extern = serverOrdner.vorhanden() && EXTERN_PORT ? createExtern({ wache, ordner: serverOrdner, publicDir: path.join(baseDir, 'public'), trustProxy: vertraue, quiet }) : null;
+  app.locals.extern = serverOrdner.vorhanden() && EXTERN_PORT ? createExtern({ wache, ordner: serverOrdner, publicDir: path.join(baseDir, 'public'), trustProxy: vertraue, quiet, schutz, hinterProxy }) : null;
 
   // --- Verwaltung (Administrator) ---
   app.get('/api/users', needAdmin, (req, res) => res.json({ users: auth.listUsers() }));
@@ -289,7 +307,12 @@ async function createApp(opts = {}) {
     res.status(r.status).json(r.error ? { error: r.error } : { ok: true });
   });
   app.put('/api/settings', needAdmin, (req, res) => {
-    const { anonymousDownload, require2fa, registration } = req.body || {};
+    const { anonymousDownload, require2fa, registration, registrationMax } = req.body || {};
+    if (registrationMax !== undefined) {
+      if (!Number.isInteger(registrationMax) || registrationMax < 0 || registrationMax > 1000) return res.status(400).json({ error: 'Ungültige Einstellung.' });
+      settings.registrationMax = registrationMax; saveSettings();
+      if (registration === undefined && anonymousDownload === undefined && require2fa === undefined) return res.json({ ok: true, registrationMax });
+    }
     if (registration !== undefined) {
       if (typeof registration !== 'boolean') return res.status(400).json({ error: 'Ungültige Einstellung.' });
       settings.registration = registration; saveSettings();
@@ -346,6 +369,7 @@ async function createApp(opts = {}) {
   });
 
   app.use('/api', (req, res) => res.status(404).json({ error: 'Nicht gefunden.' }));
+  app.use(nichtGefunden); // knappe 404 ohne Einzelheiten
   app.use((err, req, res, next) => { // eslint-disable-line no-unused-vars
     if (err.type === 'entity.parse.failed') return res.status(400).json({ error: 'Ungültige Anfrage.' });
     fail(res, err);
@@ -372,7 +396,7 @@ if (require.main === module) {
   createApp().then(app => {
     const server = app.listen(PORT, process.env.BIND_HOST || '0.0.0.0', () => console.log(`FTP Webpage läuft auf Port ${PORT}`));
     // Node bricht Anfragen sonst nach 5 Minuten ab: große Uploads über langsame Leitungen kämen nie an.
-    server.requestTimeout = 6 * 60 * 60 * 1000;
+    haerteServer(server, { requestMs: 6 * 60 * 60 * 1000 });
     let extern = null;
     if (app.locals.extern) {
       extern = app.locals.extern.listen(EXTERN_PORT, process.env.BIND_HOST || '0.0.0.0', () => console.log(`Außenzugang der Server-Freigaben auf Port ${EXTERN_PORT}`));

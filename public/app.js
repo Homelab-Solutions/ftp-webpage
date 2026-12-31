@@ -59,7 +59,7 @@
   // ---------- Sitzung ----------
   async function ladeSitzung() {
     const s = await api('/api/session');
-    Object.assign(state, { user: s.user, erstzugang: !!s.erstzugang, registration: !!s.registration, require2fa: !!s.require2fa, anon: s.anonymousDownload, maxMb: s.maxUploadMb, maxFiles: s.maxFiles });
+    Object.assign(state, { user: s.user, erstzugang: !!s.erstzugang, registration: !!s.registration, regMax: s.registrationMax, require2fa: !!s.require2fa, anon: s.anonymousDownload, maxMb: s.maxUploadMb, maxFiles: s.maxFiles });
     const u = state.user;
     $('kontoMenue').hidden = !u;
     if (u) { $('userChip').textContent = ''; $('userChip').append(el('b', { text: u.username }), ` · ${u.role === 'admin' ? 'Administrator' : 'Benutzer'}`); $('kontoMenue').open = false; }
@@ -315,7 +315,7 @@
     }
   }
   $('adminBtn').addEventListener('click', async () => {
-    zeigeFehler('adminErr'); $('anonToggle').checked = state.anon; $('tfaPflicht').checked = state.require2fa; $('regToggle').checked = !!state.registration; oeffne($('adminDlg'));
+    zeigeFehler('adminErr'); $('anonToggle').checked = state.anon; $('tfaPflicht').checked = state.require2fa; $('regToggle').checked = !!state.registration; $('regMax').value = state.regMax ?? 10; oeffne($('adminDlg'));
     try { await ladeUsers(); } catch (err) { zeigeFehler('adminErr', err.message); }
   });
   $('anonToggle').addEventListener('change', async () => {
@@ -325,6 +325,11 @@
   $('regToggle').addEventListener('change', async () => {
     try { await api('/api/settings', { method: 'PUT', body: { registration: $('regToggle').checked } }); state.registration = $('regToggle').checked; melde(state.registration ? 'Selbstregistrierung ist eingeschaltet.' : 'Selbstregistrierung ist ausgeschaltet.'); }
     catch (err) { $('regToggle').checked = !!state.registration; zeigeFehler('adminErr', err.message); }
+  });
+  $('regMax').addEventListener('change', async () => {
+    const n = Number($('regMax').value);
+    try { await api('/api/settings', { method: 'PUT', body: { registrationMax: n } }); state.regMax = n; melde(`Höchstens ${n} Registrierungsanträge je Stunde.`); }
+    catch (err) { $('regMax').value = state.regMax ?? 10; zeigeFehler('adminErr', err.message); }
   });
   $('tfaPflicht').addEventListener('change', async () => {
     try { await api('/api/settings', { method: 'PUT', body: { require2fa: $('tfaPflicht').checked } }); state.require2fa = $('tfaPflicht').checked; melde(state.require2fa ? '2FA ist jetzt Pflicht.' : '2FA ist nicht mehr Pflicht.'); }

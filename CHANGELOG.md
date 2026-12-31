@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.8.0 - 2026-12-30
+
+- Neu: Schutz gegen Suchläufe und Angriffe. Aufrufe typischer Köderwege (`/.env`, `/wp-login.php` …), viele unbekannte Adressen oder viele falsche Anmeldungen sperren die fremde Adresse zeitweise (1 Stunde, bei Wiederholung länger). Geräte im eigenen Netz werden nie gesperrt. Entsperren: Adresse in `entsperren.txt` im Datenordner schreiben oder neu starten.
+- Neu: Höchstzahl der Registrierungsanträge je Stunde (Standard 10), in der Verwaltung einstellbar.
+- Unbekannte Adressen erhalten eine leere Antwort ohne Einzelheiten.
+
 ## 1.7.0 - 2026-12-29
 
 - Neu: **Server-Freigaben**, ein eigener Bereich neben den normalen Dateien (Konto-Menü → „Server-Freigaben“, nur Administrator). Ausgewählte Server-Ordner, z. B. Unraid-Freigaben unter `/freigaben`, lassen sich ansehen, per Link und starkem Passwort freigeben und vom Administrator befüllen. Empfänger können nur ansehen und herunterladen.
